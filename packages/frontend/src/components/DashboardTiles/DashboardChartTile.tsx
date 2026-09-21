@@ -49,6 +49,7 @@ import { useClipboard, useElementSize } from '@mantine/hooks';
 import {
     IconAlertCircle,
     IconAlertTriangle,
+    IconCode,
     IconCopy,
     IconFilePencil,
     IconFolders,
@@ -114,6 +115,8 @@ const getDashboardTileErrorMessage = (
 import { AskAiAgentButton } from '../../ee/features/aiCopilot/components/AskAiAgentMenuItem/AskAiAgentButton';
 import { AskAiAgentMenuItem } from '../../ee/features/aiCopilot/components/AskAiAgentMenuItem/AskAiAgentMenuItem';
 import useIsEmbedded from '../../ee/providers/Embed/useIsEmbedded';
+import EmbedCodeModal from '../../ee/features/embed/EmbedCode/EmbedCodeModal';
+import { useCanShowEmbedCode } from '../../ee/features/embed/EmbedCode/useCanShowEmbedCode';
 import { useUiStrings } from '../../ee/providers/Embed/useUiStrings';
 import { DashboardTileComments } from '../../features/comments';
 import {
@@ -690,6 +693,8 @@ const DashboardChartTileMain: FC<DashboardChartTileMainProps> = memo(
         // The public demo shows "Move to space" to everyone and opens the
         // book-a-call prompt in place of the move
         const isDemoMode = useIsDemoMode();
+        const [isEmbedCodeOpen, setIsEmbedCodeOpen] = useState(false);
+        const canShowEmbedCode = useCanShowEmbedCode(projectUuid);
 
         // State used to only track event on initial load. Excluding lazy load updates for table charts.
         const hasTrackedLoadEvent = useRef(false);
@@ -1588,6 +1593,16 @@ const DashboardChartTileMain: FC<DashboardChartTileMainProps> = memo(
                                         Duplicate chart
                                     </Menu.Item>
                                 )}
+                                {canShowEmbedCode && (
+                                    <Menu.Item
+                                        leftSection={
+                                            <MantineIcon icon={IconCode} />
+                                        }
+                                        onClick={() => setIsEmbedCodeOpen(true)}
+                                    >
+                                        Embed code
+                                    </Menu.Item>
+                                )}
                             </>
                         )
                     }
@@ -1721,6 +1736,17 @@ const DashboardChartTileMain: FC<DashboardChartTileMainProps> = memo(
                     </>
                 </TileBase>
 
+                {isEmbedCodeOpen && projectUuid && (
+                    <EmbedCodeModal
+                        projectUuid={projectUuid}
+                        target={{
+                            type: 'chart',
+                            uuid: chart.uuid,
+                            name: chart.name,
+                        }}
+                        onClose={() => setIsEmbedCodeOpen(false)}
+                    />
+                )}
                 {chart.spaceUuid && (
                     <MoveChartThatBelongsToDashboardModal
                         className={'non-draggable'}
