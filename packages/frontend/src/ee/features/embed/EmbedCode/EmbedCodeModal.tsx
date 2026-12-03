@@ -25,13 +25,13 @@ import {
 import { useMutation, useQuery } from '@tanstack/react-query';
 import { useCallback, useMemo, useState, type FC } from 'react';
 import { Link } from 'react-router';
-import { lightdashApi } from '../../../../api';
 import Callout from '../../../../components/common/Callout';
 import CodeBlock from '../../../../components/common/CodeBlock/CodeBlock';
 import MantineIcon from '../../../../components/common/MantineIcon';
 import MantineModal from '../../../../components/common/MantineModal';
 import useToaster from '../../../../hooks/toaster/useToaster';
 import useApp from '../../../../providers/App/useApp';
+import { useLightdashApi } from '../../../../providers/LightdashApi/useLightdashApi';
 import {
     CodeSnippetTabs,
     ReactSdkFrontendCodeBlock,
@@ -57,8 +57,9 @@ type EmbedTab = 'iframe' | 'sdk' | 'backend';
 const isEmbedTab = (value: string | null): value is EmbedTab =>
     value === 'iframe' || value === 'sdk' || value === 'backend';
 
-const useEmbedConfig = (projectUuid: string) =>
-    useQuery<DecodedEmbed, ApiError>({
+const useEmbedConfig = (projectUuid: string) => {
+    const lightdashApi = useLightdashApi();
+    return useQuery<DecodedEmbed, ApiError>({
         queryKey: ['embed-config', projectUuid],
         queryFn: async () =>
             lightdashApi<DecodedEmbed>({
@@ -68,10 +69,12 @@ const useEmbedConfig = (projectUuid: string) =>
             }),
         retry: false,
     });
+};
 
 // The server signs the URL, so the embed secret never reaches the browser
-const useTestEmbedUrl = (projectUuid: string) =>
-    useMutation<EmbedUrl, ApiError, CreateEmbedJwt>({
+const useTestEmbedUrl = (projectUuid: string) => {
+    const lightdashApi = useLightdashApi();
+    return useMutation<EmbedUrl, ApiError, CreateEmbedJwt>({
         mutationKey: ['create-embed-url', projectUuid],
         mutationFn: (data) =>
             lightdashApi<EmbedUrl>({
@@ -80,6 +83,7 @@ const useTestEmbedUrl = (projectUuid: string) =>
                 body: JSON.stringify(data),
             }),
     });
+};
 
 export type EmbedCodeTarget = {
     type: 'chart' | 'dashboard';
