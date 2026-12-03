@@ -1,4 +1,4 @@
-app = "lightdash-embed-demo"
+app = "patrick-lightdash"
 primary_region = "iad"
 
 [http_service]
