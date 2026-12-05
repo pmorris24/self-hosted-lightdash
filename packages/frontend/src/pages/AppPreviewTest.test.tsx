@@ -1,4 +1,5 @@
 import { act } from '@testing-library/react';
+import { createContext } from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { BrandedAppNameSync } from '../components/common/DocumentTitle';
 import type { QueryEvent } from '../features/apps/hooks/useAppSdkBridge';
@@ -44,6 +45,7 @@ const mocks = vi.hoisted(() => ({
 
 vi.mock('react-router', () => ({
     Navigate: () => null,
+    UNSAFE_LocationContext: createContext(null),
     useNavigate: () => vi.fn(),
     useParams: () => ({
         projectUuid: 'project-uuid',

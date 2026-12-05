@@ -1,6 +1,6 @@
-import { renderHook } from '@testing-library/react';
+import { act, renderHook } from '@testing-library/react';
 import { type FC, type PropsWithChildren } from 'react';
-import { MemoryRouter, Route, Routes } from 'react-router';
+import { MemoryRouter, Route, Routes, useNavigate } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { useRouteProjectUuid } from './useRouteProjectUuid';
 
@@ -63,6 +63,19 @@ describe('useRouteProjectUuid', () => {
         expect(
             useProjects.mock.calls.every(([options]) => !options.enabled),
         ).toBe(true);
+    });
+
+    it('updates on client-side navigation between projects', () => {
+        const OTHER = '579c180d-319a-400f-b744-14319398a9a8';
+        const { result } = renderHook(
+            () => ({ uuid: useRouteProjectUuid(), navigate: useNavigate() }),
+            { wrapper: at(`/projects/${UUID}/spaces`) },
+        );
+        expect(result.current.uuid).toBe(UUID);
+        act(() => void result.current.navigate(`/projects/${OTHER}/spaces`));
+        expect(result.current.uuid).toBe(OTHER);
+        act(() => void result.current.navigate('/generalSettings'));
+        expect(result.current.uuid).toBeUndefined();
     });
 
     it('returns undefined outside a Router', () => {
