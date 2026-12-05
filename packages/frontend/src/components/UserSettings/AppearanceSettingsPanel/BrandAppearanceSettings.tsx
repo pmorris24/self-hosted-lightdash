@@ -1,9 +1,10 @@
 import {
     pickBrandLogo,
-    type OrganizationBrand,
     type OrganizationBrandColor,
     type OrganizationBrandFont,
     type OrganizationBrandLogo,
+    type ProjectBrand,
+    type SaveOrganizationBrandRequest,
 } from '@lightdash/common';
 import {
     ActionIcon,
@@ -56,7 +57,10 @@ type BrandFormValues = {
     fonts: OrganizationBrandFont[];
 };
 
-const brandToForm = (brand: OrganizationBrand | null): BrandFormValues => ({
+// OrganizationBrand and ProjectBrand share these fields
+type FormBrand = Omit<ProjectBrand, 'projectUuid'>;
+
+const brandToForm = (brand: FormBrand | null): BrandFormValues => ({
     domain: brand?.domain ?? '',
     name: brand?.name ?? null,
     description: brand?.description ?? null,
@@ -65,14 +69,30 @@ const brandToForm = (brand: OrganizationBrand | null): BrandFormValues => ({
     fonts: brand?.fonts ?? [],
 });
 
-const BrandAppearanceForm: FC<{
-    brand: OrganizationBrand | null;
+export const BrandAppearanceForm: FC<{
+    brand: FormBrand | null;
+    // the org or project save mutation
+    saveMutation: {
+        mutate: (
+            data: SaveOrganizationBrandRequest,
+            options?: { onSuccess?: (saved: FormBrand | null) => void },
+        ) => void;
+        isLoading: boolean;
+    };
+    onPaletteCreated?: (colorPaletteUuid: string) => void;
     canFetchBrand: boolean;
     canWhiteLabel: boolean;
     canManageColorPalette: boolean;
-}> = ({ brand, canFetchBrand, canWhiteLabel, canManageColorPalette }) => {
+}> = ({
+    brand,
+    saveMutation,
+    onPaletteCreated,
+    canFetchBrand,
+    canWhiteLabel,
+    canManageColorPalette,
+}) => {
+    // Brandfetch preview stays on the org endpoint: it does not save
     const fetchMutation = useFetchOrganizationBrand();
-    const saveMutation = useSaveOrganizationBrand();
     const [generatedPalette, setGeneratedPalette] = useState<string[] | null>(
         null,
     );
@@ -423,7 +443,14 @@ const BrandAppearanceForm: FC<{
                                 colors: values.colors,
                                 darkColors: values.darkColors,
                             },
-                            { onSuccess: () => setIsPaletteModalOpen(false) },
+                            {
+                                onSuccess: (created) => {
+                                    setIsPaletteModalOpen(false);
+                                    onPaletteCreated?.(
+                                        created.colorPaletteUuid,
+                                    );
+                                },
+                            },
                         );
                     }}
                     isLoading={createColorPalette.isLoading}
@@ -445,6 +472,7 @@ export const BrandAppearanceSettings: FC<{
     const { data: health } = useHealth();
     const canWhiteLabel = !!health?.license?.valid;
     const canFetchBrand = !!health?.hasBrandfetch;
+    const saveMutation = useSaveOrganizationBrand();
     const {
         data: brand,
         isInitialLoading,
@@ -474,6 +502,7 @@ export const BrandAppearanceSettings: FC<{
     return (
         <BrandAppearanceForm
             brand={brand ?? null}
+            saveMutation={saveMutation}
             canFetchBrand={canFetchBrand}
             canWhiteLabel={canWhiteLabel}
             canManageColorPalette={canManageColorPalette}
