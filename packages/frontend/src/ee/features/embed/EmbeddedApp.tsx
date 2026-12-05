@@ -1,5 +1,7 @@
 import { useEffect, type FC } from 'react';
 import { Outlet, useParams } from 'react-router';
+import { BrandedFaviconSync } from '../../../components/common/BrandedFaviconSync';
+import { BrandedAppNameSync } from '../../../components/common/DocumentTitle';
 import EmbedProvider from '../../providers/Embed/EmbedProvider';
 import useEmbed from '../../providers/Embed/useEmbed';
 import { useEmbedRouteNavigation } from './useEmbedRouteNavigation';
@@ -75,6 +77,8 @@ const EmbeddedApp: FC = () => {
             onExplore={handleExplore}
             onBackToDashboard={handleBackToDashboard}
         >
+            <BrandedAppNameSync />
+            <BrandedFaviconSync />
             <EmbedBackgroundColorSync>
                 <Outlet />
             </EmbedBackgroundColorSync>

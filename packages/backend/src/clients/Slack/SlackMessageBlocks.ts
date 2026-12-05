@@ -9,6 +9,7 @@ import {
     ThresholdOptions,
     type DeliveryNotice,
     type PartialFailure,
+    type ResolvedBrand,
 } from '@lightdash/common';
 import {
     KnownBlock,
@@ -799,6 +800,55 @@ export const getDashboardCsvResultsBlocks = ({
     ]);
 };
 
+const OPEN_IN_LIGHTDASH = 'Open in Lightdash';
+
+// Puts the content's brand on delivery and unfurl messages: button label and a logo in the footer
+export const applyBrandToSlackBlocks = (
+    blocks: KnownBlock[],
+    brand: ResolvedBrand | null,
+): KnownBlock[] => {
+    if (!brand) return blocks;
+    const buttonText = brand.name
+        ? truncateText(`Open in ${brand.name}`, SLACK_LIMITS.BUTTON_TEXT)
+        : OPEN_IN_LIGHTDASH;
+    // Slack fetches images itself, so only public https logos can show
+    const logoUrl = brand.logoUrl?.startsWith('https://')
+        ? safeUrl(brand.logoUrl)
+        : undefined;
+    const lastContextIndex = blocks
+        .map((block) => block.type)
+        .lastIndexOf('context');
+    return blocks.map((block, index) => {
+        if (
+            block.type === 'section' &&
+            block.accessory?.type === 'button' &&
+            block.accessory.text.text === OPEN_IN_LIGHTDASH
+        ) {
+            return {
+                ...block,
+                accessory: {
+                    ...block.accessory,
+                    text: { ...block.accessory.text, text: buttonText },
+                },
+            };
+        }
+        if (block.type === 'context' && index === lastContextIndex && logoUrl) {
+            return {
+                ...block,
+                elements: [
+                    {
+                        type: 'image',
+                        image_url: logoUrl,
+                        alt_text: brand.name ?? 'logo',
+                    },
+                    ...block.elements,
+                ],
+            };
+        }
+        return block;
+    });
+};
+
 const getExploreBlocks = (
     title: string,
     ctaUrl: string,
@@ -862,9 +912,10 @@ export type Unfurl = {
 export const getUnfurlBlocks = (
     originalUrl: string,
     unfurl: Unfurl,
+    brand: ResolvedBrand | null = null,
 ): LinkUnfurls => ({
     [originalUrl]: {
-        blocks:
+        blocks: applyBrandToSlackBlocks(
             unfurl?.pageType === LightdashPage.EXPLORE
                 ? getExploreBlocks(unfurl.title, originalUrl, unfurl.imageUrl)
                 : getChartAndDashboardBlocks({
@@ -875,6 +926,8 @@ export const getUnfurlBlocks = (
                           : undefined,
                       ctaUrl: originalUrl,
                   }),
+            brand,
+        ),
     },
 });
 

@@ -41,6 +41,7 @@ import { ComposeEngineClient } from './AsyncQueryService/ComposeEngineClient';
 import { AwsWebIdentityService } from './AwsWebIdentityService';
 import { BaseService } from './BaseService';
 import { BigqueryWorkloadIdentityService } from './BigqueryWorkloadIdentityService';
+import { BrandResolver } from './BrandResolver/BrandResolver';
 import { CatalogService } from './CatalogService/CatalogService';
 import { CiService } from './CiService/CiService';
 import { CoderService } from './CoderService/CoderService';
@@ -138,6 +139,7 @@ import { WarehouseConnectService } from './WarehouseConnectService/WarehouseConn
 interface ServiceManifest {
     adminNotificationService: AdminNotificationService;
     analyticsService: AnalyticsService;
+    brandResolver: BrandResolver;
     commentService: CommentService;
     csvService: CsvService;
     dashboardService: DashboardService;
@@ -1787,6 +1789,7 @@ export class ServiceRepository
                     userModel: this.models.getUserModel(),
                     organizationSettingsModel:
                         this.models.getOrganizationSettingsModel(),
+                    brandResolver: this.getBrandResolver(),
                 }),
         );
     }
@@ -2447,6 +2450,19 @@ export class ServiceRepository
 
     public getScimService<ScimServiceImplT>(): ScimServiceImplT {
         return this.getService('scimService');
+    }
+
+    public getBrandResolver(): BrandResolver {
+        return this.getService(
+            'brandResolver',
+            () =>
+                new BrandResolver({
+                    projectModel: this.models.getProjectModel(),
+                    organizationBrandModel:
+                        this.models.getOrganizationBrandModel(),
+                    licenseService: this.getLicenseService(),
+                }),
+        );
     }
 
     public getOrganizationBrandService(): OrganizationBrandService {

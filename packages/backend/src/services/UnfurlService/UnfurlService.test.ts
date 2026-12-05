@@ -154,6 +154,7 @@ function createService(
         organizationSettingsModel: (overrides.organizationSettingsModel ?? {
             get: async () => ({}),
         }) as never,
+        brandResolver: { forProject: async () => null },
     });
 }
 

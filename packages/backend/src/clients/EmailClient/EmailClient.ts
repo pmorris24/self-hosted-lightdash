@@ -27,6 +27,7 @@ import SMTPPool from 'nodemailer/lib/smtp-pool';
 import path from 'path';
 import { LightdashConfig } from '../../config/parseConfig';
 import Logger from '../../logging/logger';
+import type { ResolvedBrandWithLogoFile } from '../../services/BrandResolver/BrandResolver';
 import {
     buildFailureCountPhrase,
     toEmailFailureFields,
@@ -106,7 +107,13 @@ type EmailTemplate = {
     template: string;
     context: Record<string, unknown>;
     attachments?: (Mail.Attachment | AttachmentUrl)[] | undefined;
+    // Content's project brand (org fallback); null keeps the Lightdash look
+    brand?: ResolvedBrandWithLogoFile | null;
 };
+
+const DEFAULT_APP_NAME = 'Lightdash';
+const DEFAULT_ACCENT_COLOR = '#7262ff';
+const BRAND_LOGO_CID = 'brand-logo';
 
 export default class EmailClient {
     lightdashConfig: Pick<LightdashConfig, 'smtp' | 'siteUrl' | 'query'>;
@@ -362,12 +369,40 @@ export default class EmailClient {
                 : `${host}${img.hostPath}`;
         }
 
+        const { brand, ...mailOptions } = options;
+        // Uploaded logos need a session, so they always travel inline
+        const httpsLogoUrl = brand?.logoUrl?.startsWith('https://')
+            ? brand.logoUrl
+            : null;
+        const brandLogoSrc = brand?.logoFile
+            ? `cid:${BRAND_LOGO_CID}`
+            : httpsLogoUrl;
+
         const emailOptions: Mail.Options & EmailTemplate = {
-            ...options,
-            context: { ...options.context, ...imageSources },
+            ...mailOptions,
+            context: {
+                appName: brand?.name || DEFAULT_APP_NAME,
+                accentColor: brand?.accentColor || DEFAULT_ACCENT_COLOR,
+                ...options.context,
+                ...imageSources,
+                ...(brandLogoSrc
+                    ? { brandLogo: true, logoSrc: brandLogoSrc }
+                    : {}),
+            },
             attachments: [
                 ...(Array.isArray(options.attachments)
                     ? options.attachments
+                    : []),
+                ...(brand?.logoFile && brandLogoSrc
+                    ? [
+                          {
+                              filename: BRAND_LOGO_CID,
+                              content: brand.logoFile.data,
+                              contentType: brand.logoFile.contentType,
+                              cid: BRAND_LOGO_CID,
+                              contentDisposition: 'inline' as const,
+                          },
+                      ]
                     : []),
                 ...(useCid
                     ? EmailClient.STATIC_CID_IMAGES.map((img) => ({
@@ -769,6 +804,7 @@ export default class EmailClient {
         sender?: EmailSenderIdentity | null,
         plainText?: PlainTextEmailMode,
         fitImageToWidth: boolean = false,
+        brand: ResolvedBrandWithLogoFile | null = null,
     ) {
         if (plainText) {
             return this.sendPlainTextEmail({
@@ -833,6 +869,7 @@ export default class EmailClient {
             ...EmailClient.senderMailFields(sender),
             to: recipient,
             subject,
+            brand,
             template: 'imageNotification',
             context: {
                 title,
@@ -876,6 +913,7 @@ export default class EmailClient {
         format?: SchedulerFormat,
         sender?: EmailSenderIdentity | null,
         plainText?: PlainTextEmailMode,
+        brand: ResolvedBrandWithLogoFile | null = null,
     ) {
         const csvUrl = attachment.path;
         const noResults = attachment.path === '#no-results';
@@ -914,6 +952,7 @@ export default class EmailClient {
             ...EmailClient.senderMailFields(sender),
             to: recipient,
             subject,
+            brand,
             template: 'chartCsvNotification',
             context: {
                 title,
@@ -963,6 +1002,7 @@ export default class EmailClient {
         sender?: EmailSenderIdentity | null,
         isApp: boolean = false,
         plainText?: PlainTextEmailMode,
+        brand: ResolvedBrandWithLogoFile | null = null,
     ) {
         // App deliveries carry the query label; dashboards fall back to the
         // (timestamped) download filename.
@@ -1024,6 +1064,7 @@ export default class EmailClient {
             ...EmailClient.senderMailFields(sender),
             to: recipient,
             subject,
+            brand,
             template: 'dashboardCsvNotification',
             context: {
                 title,

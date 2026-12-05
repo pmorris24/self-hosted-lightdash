@@ -1,4 +1,8 @@
-import { type OrganizationBrand, type ProjectBrand } from '@lightdash/common';
+import {
+    type OrganizationBrand,
+    type ProjectBrand,
+    type ResolvedBrand,
+} from '@lightdash/common';
 import { renderHook } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { useWhiteLabelBrand } from './useWhiteLabelBrand';
@@ -7,6 +11,8 @@ const state = vi.hoisted(() => ({
     orgBrand: undefined as OrganizationBrand | null | undefined,
     projectBrands: {} as Record<string, ProjectBrand | null>,
     projectError: false,
+    isEmbedded: false,
+    embedBrand: undefined as ResolvedBrand | null | undefined,
 }));
 vi.mock('../../providers/App/useApp', () => ({
     default: () => ({
@@ -37,7 +43,10 @@ vi.mock('../useProjectBrand', () => ({
     }),
 }));
 vi.mock('../../ee/providers/Embed/useIsEmbedded', () => ({
-    default: () => false,
+    default: () => state.isEmbedded,
+}));
+vi.mock('../../ee/providers/Embed/useEmbedBrand', () => ({
+    useEmbedBrand: () => ({ data: state.embedBrand, isError: false }),
 }));
 
 const orgBrand: OrganizationBrand = {
@@ -74,6 +83,8 @@ beforeEach(() => {
     state.orgBrand = orgBrand;
     state.projectBrands = {};
     state.projectError = false;
+    state.isEmbedded = false;
+    state.embedBrand = undefined;
 });
 
 describe('useWhiteLabelBrand', () => {
@@ -127,6 +138,24 @@ describe('useWhiteLabelBrand', () => {
         expect(result.current).toMatchObject({
             logoUrl: '/org-logo.png',
             name: 'Acme',
+            isResolved: true,
+        });
+    });
+
+    it('uses the embed brand inside an embed, never the org or instance brand', () => {
+        state.isEmbedded = true;
+        const { result, rerender } = renderHook(() => useWhiteLabelBrand());
+        expect(result.current.isResolved).toBe(false);
+
+        state.embedBrand = {
+            name: 'Exiger',
+            logoUrl: 'data:image/png;base64,bG9nbw==',
+            accentColor: '#ff0000',
+        };
+        rerender();
+        expect(result.current).toMatchObject({
+            logoUrl: 'data:image/png;base64,bG9nbw==',
+            name: 'Exiger',
             isResolved: true,
         });
     });

@@ -478,8 +478,8 @@
                                                                     <td
                                                                         class="t15"
                                                                         style="
-                                                                            background-color: #7262ff;
-                                                                            background-image: url({{host}}/banner.jpg);
+                                                                            background-color: {{accentColor}};
+                                                                            {{#unless brandLogo}}background-image: url({{host}}/banner.jpg);{{/unless}}
                                                                             background-repeat: no-repeat;
                                                                             background-size: contain;
                                                                             background-position: right
@@ -493,7 +493,7 @@
                                                                         "
                                                                     >
                                                                         <!--<![endif]-->
-                                                                        <!--[if mso]><td class="t15" style="background-color:#7262FF;background-image:url({{host}}/banner.jpg);background-repeat:no-repeat;background-size:contain;background-position:right top;overflow:hidden;width:800px;padding:16px 15px 16px 15px;"><![endif]-->
+                                                                        <!--[if mso]><td class="t15" style="background-color:{{accentColor}};{{#unless brandLogo}}background-image:url({{host}}/banner.jpg);{{/unless}}background-repeat:no-repeat;background-size:contain;background-position:right top;overflow:hidden;width:800px;padding:16px 15px 16px 15px;"><![endif]-->
                                                                         <div
                                                                             class="t21"
                                                                             style="
@@ -543,7 +543,7 @@
                                                                                                     font-size: 0px;
                                                                                                 "
                                                                                             >
-                                                                                                <img
+                                                                                                {{#if brandLogo}}<img src="{{logoSrc}}" alt="{{appName}}" height="32" style="display: block; border: 0; height: 32px; width: auto; max-width: 100%; margin: 0;" />{{else}}<img
                                                                                                     class="t62"
                                                                                                     style="
                                                                                                         display: block;
@@ -556,7 +556,7 @@
                                                                                                     width="100"
                                                                                                     height="20.859375"
                                                                                                     src="{{logoSrc}}"
-                                                                                                />
+                                                                                                />{{/if}}
                                                                                             </div>
                                                                                         </td>
                                                                                     </tr>
@@ -975,7 +975,7 @@
                                                                                             <td
                                                                                                 class="t34"
                                                                                                 style="
-                                                                                                    background-color: #7262ff;
+                                                                                                    background-color: {{accentColor}};
                                                                                                     overflow: hidden;
                                                                                                     width: 198px;
                                                                                                     text-align: center;
@@ -989,7 +989,7 @@
                                                                                                 "
                                                                                             >
                                                                                                 <!--<![endif]-->
-                                                                                                <!--[if mso]><td class="t34" style="background-color:#7262FF;overflow:hidden;width:198px;text-align:center;line-height:40px;mso-line-height-rule:exactly;mso-text-raise:8px;border-radius:3px 3px 3px 3px;"><![endif]-->
+                                                                                                <!--[if mso]><td class="t34" style="background-color:{{accentColor}};overflow:hidden;width:198px;text-align:center;line-height:40px;mso-line-height-rule:exactly;mso-text-raise:8px;border-radius:3px 3px 3px 3px;"><![endif]-->
                                                                                                 <a
                                                                                                     class="t40"
                                                                                                     href="{{url}}"
@@ -1020,7 +1020,7 @@
                                                                                                     target="_blank"
                                                                                                     >View
                                                                                                     in
-                                                                                                    Lightdash</a
+                                                                                                    {{appName}}</a
                                                                                                 >
                                                                                             </td>
                                                                                         </tr>

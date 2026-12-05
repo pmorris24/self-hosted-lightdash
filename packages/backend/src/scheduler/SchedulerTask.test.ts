@@ -1080,7 +1080,13 @@ const sharedStatusControls: DashboardParameterControl[] = [
 ];
 
 const makeTaskWithDeps = (overrides: Partial<TaskDeps> = {}) =>
-    new TestSchedulerTask({ ...({} as TaskDeps), ...overrides });
+    new TestSchedulerTask({
+        ...({} as TaskDeps),
+        brandResolver: {
+            forProject: async () => null,
+        } as unknown as TaskDeps['brandResolver'],
+        ...overrides,
+    });
 
 const asDep = <K extends keyof TaskDeps>(value: unknown): TaskDeps[K] =>
     value as TaskDeps[K];

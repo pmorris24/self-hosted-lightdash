@@ -1,5 +1,9 @@
 export const TAB_TITLE_PREFIX = import.meta.env.DEV ? '(DEV) ' : '';
 
+// Iframe embeds: the app root renders outside EmbedProvider, so detect them by route
+export const isIframeEmbedPath = () =>
+    window.location.pathname.startsWith('/embed');
+
 // Module-level store: the root DocumentTitle renders outside the query provider.
 let appName: string | null = null;
 const listeners = new Set<() => void>();
