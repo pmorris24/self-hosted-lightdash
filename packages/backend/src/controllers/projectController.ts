@@ -22,6 +22,7 @@ import {
     ApiPreviewExpirationProjectSettingsResponse,
     ApiPreviewExpiresAtResponse,
     ApiProjectAccessListResponse,
+    ApiProjectBrandResponse,
     ApiProjectColorPaletteResponse,
     ApiProjectResponse,
     ApiResultsCacheInvalidationResponse,
@@ -56,6 +57,7 @@ import {
     ParameterError,
     QueryExecutionContext,
     RequestMethod,
+    SaveProjectBrandRequest,
     ScheduledDeliveryAsCode,
     SqlChartAsCode,
     UpdateDefaultUserSpaces,
@@ -1191,6 +1193,82 @@ Migrate to the v2 async query flow: [Execute SQL query](https://docs.lightdash.c
         return {
             status: 'ok',
             results: undefined,
+        };
+    }
+
+    /**
+     * Get the project's brand, or null when the project uses the organization brand.
+     * @summary Get project brand
+     */
+    @Middlewares([allowApiKeyAuthentication, isAuthenticated])
+    @SuccessResponse('200', 'Success')
+    @Get('{projectUuid}/brand')
+    @OperationId('getProjectBrand')
+    async getProjectBrand(
+        @Path() projectUuid: string,
+        @Request() req: express.Request,
+    ): Promise<ApiProjectBrandResponse> {
+        assertRegisteredAccount(req.account);
+        this.setStatus(200);
+        return {
+            status: 'ok',
+            results: await this.services
+                .getProjectService()
+                .getProjectBrand(req.account, projectUuid),
+        };
+    }
+
+    /**
+     * Set the project's brand (same shape as the organization brand).
+     * @summary Update project brand
+     */
+    @Middlewares([
+        allowApiKeyAuthentication,
+        isAuthenticated,
+        unauthorisedInDemo,
+    ])
+    @SuccessResponse('200', 'Success')
+    @Put('{projectUuid}/brand')
+    @OperationId('updateProjectBrand')
+    async updateProjectBrand(
+        @Path() projectUuid: string,
+        @Body() body: SaveProjectBrandRequest | null,
+        @Request() req: express.Request,
+    ): Promise<ApiProjectBrandResponse> {
+        assertRegisteredAccount(req.account);
+        this.setStatus(200);
+        return {
+            status: 'ok',
+            results: await this.services
+                .getProjectService()
+                .updateProjectBrand(req.account, projectUuid, body),
+        };
+    }
+
+    /**
+     * Clear the project's brand so it falls back to the organization brand.
+     * (express.json rejects a bare `null` body, so PUT cannot clear over HTTP.)
+     * @summary Delete project brand
+     */
+    @Middlewares([
+        allowApiKeyAuthentication,
+        isAuthenticated,
+        unauthorisedInDemo,
+    ])
+    @SuccessResponse('200', 'Success')
+    @Delete('{projectUuid}/brand')
+    @OperationId('deleteProjectBrand')
+    async deleteProjectBrand(
+        @Path() projectUuid: string,
+        @Request() req: express.Request,
+    ): Promise<ApiProjectBrandResponse> {
+        assertRegisteredAccount(req.account);
+        this.setStatus(200);
+        return {
+            status: 'ok',
+            results: await this.services
+                .getProjectService()
+                .updateProjectBrand(req.account, projectUuid, null),
         };
     }
 

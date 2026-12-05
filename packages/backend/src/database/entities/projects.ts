@@ -8,6 +8,7 @@ import {
     TableSelectionType,
 } from '@lightdash/common';
 import { Knex } from 'knex';
+import type { DbOrganizationBrand } from '../../ee/database/entities/organizationBrand';
 
 export const ProjectTableName = 'projects';
 export const CachedExploresTableName = 'cached_explores';
@@ -42,6 +43,7 @@ export type DbProject = {
     has_default_user_spaces: boolean;
     project_defaults: ProjectDefaults | null;
     color_palette_uuid: string | null;
+    brand: DbOrganizationBrand | null;
     table_groups: Record<string, GroupType> | null;
     expires_at: Date | null;
     default_preview_expiration_hours: number;
@@ -98,6 +100,7 @@ type UpdateDbProject = Partial<
         | 'has_default_user_spaces'
         | 'project_defaults'
         | 'color_palette_uuid'
+        | 'brand'
         | 'table_groups'
         | 'expires_at'
         | 'default_preview_expiration_hours'

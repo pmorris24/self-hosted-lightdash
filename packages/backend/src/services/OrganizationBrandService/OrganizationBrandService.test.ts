@@ -31,6 +31,9 @@ const organizationBrandModel = {
         OrganizationBrandModel['deleteUnusedBrandLogoFiles']
     >(async () => 0),
 };
+const projectModel = {
+    findBrandLogoFileUuidsInOrganization: vi.fn(async () => [] as string[]),
+};
 beforeEach(() => vi.clearAllMocks());
 describe('brand logos', () => {
     const buildLicensedService = () =>
@@ -43,12 +46,14 @@ describe('brand logos', () => {
                 },
             },
             organizationBrandModel,
+            projectModel,
             instanceBrandService: new InstanceBrandService(),
             licenseService: new LicenseService({ licenseKey: null }),
         });
     const organizationService = new OrganizationBrandService({
         lightdashConfig: lightdashConfigMock,
         organizationBrandModel,
+        projectModel,
         instanceBrandService: new InstanceBrandService(),
         licenseService: new LicenseService({ licenseKey: null }),
     });
@@ -123,6 +128,7 @@ describe('brand logos', () => {
                 brandfetch: { apiKey: 'test-key' },
             },
             organizationBrandModel,
+            projectModel,
             instanceBrandService: new InstanceBrandService(),
             licenseService: new LicenseService({ licenseKey: null }),
         });
@@ -310,6 +316,7 @@ describe('favicon', () => {
         new OrganizationBrandService({
             lightdashConfig: lightdashConfigMock,
             organizationBrandModel,
+            projectModel,
             instanceBrandService: {
                 getInstanceBrand: () =>
                     instanceLogo
@@ -403,6 +410,7 @@ describe('favicon', () => {
                 smtp: {} as LightdashConfig['smtp'],
             },
             organizationBrandModel,
+            projectModel,
             instanceBrandService: {
                 getInstanceBrand: () => ({
                     logoUrl: instanceLogoUrl,

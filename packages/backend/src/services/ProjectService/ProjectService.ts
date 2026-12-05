@@ -230,6 +230,7 @@ import {
     PreviewExpiresAt,
     PreviewWarehouseSignInExpiredError,
     Project,
+    ProjectBrand,
     ProjectCatalog,
     ProjectContextEntry,
     ProjectDbtSource,
@@ -258,6 +259,7 @@ import {
     ResultsCacheProjectSettings,
     ResultsCacheStatus,
     SavedChartDAO,
+    SaveProjectBrandRequest,
     SessionUser,
     SignInSubjectBasis,
     SingleConnectionProjectError,
@@ -423,6 +425,7 @@ import { GithubAppInstallationsModel } from '../../models/GithubAppInstallations
 import { GroupsModel } from '../../models/GroupsModel';
 import { JobModel } from '../../models/JobModel/JobModel';
 import { OnboardingModel } from '../../models/OnboardingModel/OnboardingModel';
+import type { OrganizationBrandModel } from '../../models/OrganizationBrandModel';
 import { OrganizationModel } from '../../models/OrganizationModel';
 import { OrganizationSettingsModel } from '../../models/OrganizationSettingsModel';
 import { ProjectCompileLogModel } from '../../models/ProjectCompileLogModel';
@@ -567,6 +570,11 @@ import {
     type MultiConnectionCompilation,
     type MultiConnectionSave,
 } from '../MultiConnectionCompiler/MultiConnectionCompiler';
+import {
+    getBrandLogoFileUuids,
+    isAllowedBrandLogoUrl,
+    OrganizationBrandService,
+} from '../OrganizationBrandService/OrganizationBrandService';
 import { resolveOrganizationExportLimits } from '../OrganizationSettingsService/resolveExportLimits';
 import { type PermissionsService } from '../PermissionsService/PermissionsService';
 import { compileLiveMetricQuery } from '../QuerySourceService/live/explores/build';
@@ -821,6 +829,10 @@ export type ProjectServiceArguments = {
     directAccessService: DirectAccessService;
     natsClient?: INatsClient;
     contentVerificationModel?: ContentVerificationModel;
+    organizationBrandModel?: Pick<
+        OrganizationBrandModel,
+        'findBrand' | 'deleteUnusedBrandLogoFiles'
+    >;
     organizationSettingsModel: OrganizationSettingsModel;
     githubAppInstallationsModel?: GithubAppInstallationsModel;
     projectContextModel?: {
@@ -1049,6 +1061,8 @@ export class ProjectService
 
     contentVerificationModel: ContentVerificationModel | undefined;
 
+    organizationBrandModel: ProjectServiceArguments['organizationBrandModel'];
+
     organizationSettingsModel: OrganizationSettingsModel;
 
     githubAppInstallationsModel: GithubAppInstallationsModel | undefined;
@@ -1132,6 +1146,7 @@ export class ProjectService
         spacePermissionService,
         directAccessService,
         contentVerificationModel,
+        organizationBrandModel,
         organizationSettingsModel,
         githubAppInstallationsModel,
         projectContextModel,
@@ -1254,6 +1269,7 @@ export class ProjectService
         this.spacePermissionService = spacePermissionService;
         this.directAccessService = directAccessService;
         this.contentVerificationModel = contentVerificationModel;
+        this.organizationBrandModel = organizationBrandModel;
         this.organizationSettingsModel = organizationSettingsModel;
         this.githubAppInstallationsModel = githubAppInstallationsModel;
         this.projectContextModel = projectContextModel;
@@ -17701,6 +17717,76 @@ export class ProjectService
             projectUuid,
             colorPaletteUuid,
         );
+    }
+
+    async getProjectBrand(
+        account: Account,
+        projectUuid: string,
+    ): Promise<ProjectBrand | null> {
+        const { organizationUuid } =
+            await this.projectModel.getSummary(projectUuid);
+        if (
+            this.createAuditedAbility(account).cannot(
+                'view',
+                subject('Project', { organizationUuid, projectUuid }),
+            )
+        ) {
+            throw new ForbiddenError();
+        }
+        return this.projectModel.findBrand(projectUuid);
+    }
+
+    async updateProjectBrand(
+        account: Account,
+        projectUuid: string,
+        body: SaveProjectBrandRequest | null,
+    ): Promise<ProjectBrand | null> {
+        const { organizationUuid } =
+            await this.projectModel.getSummary(projectUuid);
+        if (
+            this.createAuditedAbility(account).cannot(
+                'update',
+                subject('Project', { organizationUuid, projectUuid }),
+            )
+        ) {
+            throw new ForbiddenError();
+        }
+
+        let request: SaveProjectBrandRequest | null = null;
+        if (body) {
+            if (body.logos.some((logo) => !isAllowedBrandLogoUrl(logo.url))) {
+                throw new ParameterError(
+                    'Logo URLs must start with http:// or https://',
+                );
+            }
+            request = {
+                ...body,
+                domain: body.domain.trim()
+                    ? OrganizationBrandService.normalizeBrandDomain(body.domain)
+                    : '',
+            };
+        }
+
+        const brand = await this.projectModel.updateBrand(projectUuid, request);
+
+        // Uploaded logos live in a table created by an enterprise-only migration
+        if (
+            this.organizationBrandModel &&
+            this.lightdashConfig.license.licenseKey
+        ) {
+            const orgBrand =
+                await this.organizationBrandModel.findBrand(organizationUuid);
+            await this.organizationBrandModel.deleteUnusedBrandLogoFiles(
+                organizationUuid,
+                [
+                    ...getBrandLogoFileUuids(orgBrand?.logos ?? []),
+                    ...(await this.projectModel.findBrandLogoFileUuidsInOrganization(
+                        organizationUuid,
+                    )),
+                ],
+            );
+        }
+        return brand;
     }
 
     async getResolvedColorPalette(

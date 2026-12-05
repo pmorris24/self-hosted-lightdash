@@ -47,6 +47,7 @@ import {
     PersonSignInProvider,
     PreviewContentMapping,
     Project,
+    ProjectBrand,
     ProjectDefaults,
     ProjectGroupAccess,
     ProjectMemberProfile,
@@ -55,6 +56,7 @@ import {
     ProjectType,
     relationIdentifierOf,
     resolveSignInSubject,
+    SaveProjectBrandRequest,
     sensitiveCredentialsFieldNames,
     sensitiveDbtCredentialsFieldNames,
     ServiceAccountProjectAccessInput,
@@ -205,6 +207,7 @@ import {
     AiDeepResearchRunsTableName,
 } from '../../ee/database/entities/aiDeepResearch';
 import { ExternalConnectionsTableName } from '../../ee/database/entities/externalConnections';
+import type { DbOrganizationBrand } from '../../ee/database/entities/organizationBrand';
 import { ServiceAccountsTableName } from '../../ee/database/entities/serviceAccounts';
 import {
     newExploreCacheReadContext,
@@ -217,6 +220,7 @@ import {
     lockCompilePublication,
     markCompilePublished,
 } from '../../scheduler/compileShutdown';
+import { getBrandLogoFileUuids } from '../../services/OrganizationBrandService/OrganizationBrandService';
 import { type StoredPreAggregateRefresh } from '../../services/ProjectService/preAggregateRefresh';
 import { wrapSentryTransaction, wrapSentryTransactionSync } from '../../utils';
 import { AwsWebIdentityResolver } from '../../utils/awsWebIdentity/AwsWebIdentityResolver';
@@ -1604,6 +1608,67 @@ export class ProjectModel {
                 color_palette_uuid: colorPaletteUuid,
             })
             .where('project_uuid', projectUuid);
+    }
+
+    private static mapDbBrand(
+        projectUuid: string,
+        { updatedAt, ...brand }: DbOrganizationBrand,
+    ): ProjectBrand {
+        return { ...brand, projectUuid, updatedAt: new Date(updatedAt) };
+    }
+
+    async findBrand(projectUuid: string): Promise<ProjectBrand | null> {
+        const row = await this.database(ProjectTableName)
+            .select('brand')
+            .where('project_uuid', projectUuid)
+            .first();
+        return row?.brand
+            ? ProjectModel.mapDbBrand(projectUuid, row.brand)
+            : null;
+    }
+
+    async updateBrand(
+        projectUuid: string,
+        brand: SaveProjectBrandRequest | null,
+    ): Promise<ProjectBrand | null> {
+        const dbBrand: DbOrganizationBrand | null = brand && {
+            domain: brand.domain,
+            name: brand.name,
+            description: brand.description,
+            logos: brand.logos,
+            colors: brand.colors,
+            fonts: brand.fonts,
+            updatedAt: new Date().toISOString(),
+        };
+        const updated = await this.database(ProjectTableName)
+            .update({ brand: dbBrand })
+            .where('project_uuid', projectUuid);
+        if (updated === 0) {
+            throw new NotFoundError(`Project ${projectUuid} not found`);
+        }
+        return dbBrand && ProjectModel.mapDbBrand(projectUuid, dbBrand);
+    }
+
+    async findBrandLogoFileUuidsInOrganization(
+        organizationUuid: string,
+    ): Promise<string[]> {
+        const rows: Pick<DbProject, 'brand'>[] = await this.database(
+            ProjectTableName,
+        )
+            .innerJoin(
+                OrganizationTableName,
+                `${OrganizationTableName}.organization_id`,
+                `${ProjectTableName}.organization_id`,
+            )
+            .where(
+                `${OrganizationTableName}.organization_uuid`,
+                organizationUuid,
+            )
+            .whereNotNull(`${ProjectTableName}.brand`)
+            .select(`${ProjectTableName}.brand`);
+        return rows.flatMap(({ brand }) =>
+            getBrandLogoFileUuids(brand?.logos ?? []),
+        );
     }
 
     async findProjectDefaults(

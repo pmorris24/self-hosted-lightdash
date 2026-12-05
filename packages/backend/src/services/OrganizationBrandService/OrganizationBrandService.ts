@@ -24,6 +24,7 @@ import { Readable } from 'node:stream';
 import sharp from 'sharp';
 import { LightdashConfig } from '../../config/parseConfig';
 import { OrganizationBrandModel } from '../../models/OrganizationBrandModel';
+import type { ProjectModel } from '../../models/ProjectModel/ProjectModel';
 import { prepareBrandLogoImage } from '../../utils/brandLogoImage';
 import { BaseService } from '../BaseService';
 import type { InstanceBrandService } from '../InstanceBrandService/InstanceBrandService';
@@ -32,13 +33,21 @@ import type { LicenseService } from '../LicenseService/LicenseService';
 const BRANDFETCH_API_URL = 'https://api.brandfetch.io/v2/brands';
 
 const BRAND_LOGO_FILE_URL_PREFIX = '/api/v1/org/brand/logos/';
-const BRAND_LOGO_FILE_URL_PATTERN =
+export const BRAND_LOGO_FILE_URL_PATTERN =
     /^\/api\/v1\/org\/brand\/logos\/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$/i;
 
 const DEFAULT_FAVICON_URL = '/favicon.ico';
 
-const isAllowedBrandLogoUrl = (url: string): boolean =>
+export const isAllowedBrandLogoUrl = (url: string): boolean =>
     BRAND_LOGO_FILE_URL_PATTERN.test(url) || /^https?:\/\//i.test(url);
+
+export const getBrandLogoFileUuids = (
+    logos: Pick<OrganizationBrandLogo, 'url'>[],
+): string[] =>
+    logos.flatMap((logo) => {
+        const match = logo.url.match(BRAND_LOGO_FILE_URL_PATTERN);
+        return match ? [match[1].toLowerCase()] : [];
+    });
 
 // Subset of the Brandfetch Brand API response we care about
 // https://docs.brandfetch.com/reference/brand-api
@@ -77,6 +86,10 @@ export class OrganizationBrandService extends BaseService {
                 | 'findBrandLogoFile'
                 | 'deleteUnusedBrandLogoFiles'
             >;
+            projectModel: Pick<
+                ProjectModel,
+                'findBrandLogoFileUuidsInOrganization'
+            >;
             instanceBrandService: Pick<
                 InstanceBrandService,
                 'getInstanceBrand'
@@ -103,7 +116,7 @@ export class OrganizationBrandService extends BaseService {
         return brand ?? null;
     }
 
-    private static normalizeBrandDomain(domain: string): string {
+    static normalizeBrandDomain(domain: string): string {
         // Accept full URLs ("https://acme.com/about") or bare domains ("acme.com")
         const withoutProtocol = domain
             .trim()
@@ -306,10 +319,13 @@ export class OrganizationBrandService extends BaseService {
         if (this.hasBrandLogoStorage()) {
             await this.dependencies.organizationBrandModel.deleteUnusedBrandLogoFiles(
                 organizationUuid,
-                request.logos.reduce<string[]>((acc, logo) => {
-                    const match = logo.url.match(BRAND_LOGO_FILE_URL_PATTERN);
-                    return match ? [...acc, match[1].toLowerCase()] : acc;
-                }, []),
+                [
+                    ...getBrandLogoFileUuids(request.logos),
+                    // Project brands in this org can point at the same uploaded files
+                    ...(await this.dependencies.projectModel.findBrandLogoFileUuidsInOrganization(
+                        organizationUuid,
+                    )),
+                ],
             );
         }
 

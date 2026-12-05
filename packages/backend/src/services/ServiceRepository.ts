@@ -1300,6 +1300,8 @@ export class ServiceRepository
                     directAccessService: this.getDirectAccessService(),
                     contentVerificationModel:
                         this.models.getContentVerificationModel(),
+                    organizationBrandModel:
+                        this.models.getOrganizationBrandModel(),
                     organizationSettingsModel:
                         this.models.getOrganizationSettingsModel(),
                     githubAppInstallationsModel:
@@ -2453,6 +2455,7 @@ export class ServiceRepository
                     lightdashConfig: this.context.lightdashConfig,
                     organizationBrandModel:
                         this.models.getOrganizationBrandModel(),
+                    projectModel: this.models.getProjectModel(),
                     instanceBrandService: this.getInstanceBrandService(),
                     licenseService: this.getLicenseService(),
                 }),
