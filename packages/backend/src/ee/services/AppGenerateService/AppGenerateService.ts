@@ -8021,9 +8021,9 @@ export class AppGenerateService extends BaseService {
                 externalConnections,
             );
 
-        // Resolve theme: explicit pick wins, else fall back to org default.
-        // `null` from the caller means "explicitly no theme" — don't fall
-        // back. `undefined` means "honor the org default" (the picker sends
+        // Resolve theme: explicit pick wins, else the project default, else
+        // the org default. `null` from the caller means "explicitly no theme"
+        // — don't fall back. `undefined` means "honor the default" (the picker sends
         // the design uuid for a non-default selection, null for the
         // "Lightdash default" / no theme choice, or omits the field
         // entirely on older clients).
@@ -8031,7 +8031,10 @@ export class AppGenerateService extends BaseService {
         let designSnapshot: AppVersionResources['design'] = null;
         if (designUuidInput === undefined) {
             const orgDefault =
-                await this.organizationDesignModel.getDefault(organizationUuid);
+                await this.organizationDesignModel.getDefaultForProject(
+                    organizationUuid,
+                    projectUuid,
+                );
             if (orgDefault) {
                 AppGenerateService.assertThemeWithinLimits(orgDefault);
                 resolvedDesignUuid = orgDefault.designUuid;

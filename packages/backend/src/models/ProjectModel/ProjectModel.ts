@@ -1649,6 +1649,26 @@ export class ProjectModel {
         return dbBrand && ProjectModel.mapDbBrand(projectUuid, dbBrand);
     }
 
+    async getDefaultDesignUuid(projectUuid: string): Promise<string | null> {
+        const row = await this.database(ProjectTableName)
+            .select('default_design_uuid')
+            .where('project_uuid', projectUuid)
+            .first();
+        return row?.default_design_uuid ?? null;
+    }
+
+    async updateDefaultDesign(
+        projectUuid: string,
+        designUuid: string | null,
+    ): Promise<void> {
+        const updated = await this.database(ProjectTableName)
+            .update({ default_design_uuid: designUuid })
+            .where('project_uuid', projectUuid);
+        if (updated === 0) {
+            throw new NotFoundError(`Project ${projectUuid} not found`);
+        }
+    }
+
     async findBrandLogoFileUuidsInOrganization(
         organizationUuid: string,
     ): Promise<string[]> {

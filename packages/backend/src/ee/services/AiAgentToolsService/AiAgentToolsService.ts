@@ -626,7 +626,7 @@ type AiAgentToolsServiceDependencies = {
     appGenerateService: AppGenerateService;
     organizationDesignModel: Pick<
         OrganizationDesignModel,
-        'listByOrganization' | 'findByIdOrSlug'
+        'listByOrganization' | 'findByIdOrSlug' | 'getDefaultForProject'
     >;
     aiAgentContentValidation: AiAgentContentValidation;
     projectContextModel: ProjectContextModel;
@@ -719,7 +719,7 @@ export class AiAgentToolsService extends BaseService {
 
     private readonly organizationDesignModel: Pick<
         OrganizationDesignModel,
-        'listByOrganization' | 'findByIdOrSlug'
+        'listByOrganization' | 'findByIdOrSlug' | 'getDefaultForProject'
     >;
 
     private readonly aiAgentContentValidation: AiAgentContentValidation;
@@ -2737,13 +2737,19 @@ export class AiAgentToolsService extends BaseService {
     private async listDataAppThemes(
         context: AiAgentToolsRuntimeContext,
     ): ReturnType<ListDataAppThemesFn> {
-        const designs = await this.organizationDesignModel.listByOrganization(
-            context.organizationUuid,
-        );
-        return designs.map(({ slug, name, isDefault, description }) => ({
+        const [designs, defaultDesign] = await Promise.all([
+            this.organizationDesignModel.listByOrganization(
+                context.organizationUuid,
+            ),
+            this.organizationDesignModel.getDefaultForProject(
+                context.organizationUuid,
+                context.projectUuid,
+            ),
+        ]);
+        return designs.map(({ designUuid, slug, name, description }) => ({
             slug,
             name,
-            isDefault,
+            isDefault: designUuid === defaultDesign?.designUuid,
             description,
         }));
     }

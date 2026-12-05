@@ -90,7 +90,7 @@ function buildService() {
         } as never,
         organizationSettingsModel: {} as never,
         organizationDesignModel: {
-            getDefault: vi.fn().mockResolvedValue(null),
+            getDefaultForProject: vi.fn().mockResolvedValue(null),
             findInOrganization: vi
                 .fn()
                 .mockImplementation(async (_org: string, uuid: string) =>

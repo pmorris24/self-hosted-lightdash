@@ -1302,6 +1302,8 @@ export class ServiceRepository
                         this.models.getContentVerificationModel(),
                     organizationBrandModel:
                         this.models.getOrganizationBrandModel(),
+                    organizationDesignModel:
+                        this.models.getOrganizationDesignModel(),
                     organizationSettingsModel:
                         this.models.getOrganizationSettingsModel(),
                     githubAppInstallationsModel:

@@ -57,6 +57,9 @@ function buildService(
             created_at: new Date(),
         }),
     };
+    const organizationDesignModel = {
+        getDefaultForProject: vi.fn().mockResolvedValue(null),
+    };
     const schedulerClient = overrides.schedulerClient ?? {
         appGeneratePipeline: vi.fn().mockResolvedValue(undefined),
     };
@@ -78,9 +81,7 @@ function buildService(
             [FeatureFlags.EnableDataApps]: overrides.dataAppsEnabled ?? true,
         }) as never,
         organizationSettingsModel: {} as never,
-        organizationDesignModel: {
-            getDefault: vi.fn().mockResolvedValue(null),
-        } as never,
+        organizationDesignModel: organizationDesignModel as never,
         pinnedListModel: {} as never,
         projectModel: {
             getSummary: vi
@@ -133,7 +134,13 @@ function buildService(
     (
         service as unknown as { createAuditedAbility: () => unknown }
     ).createAuditedAbility = () => ({ can: () => true, cannot: () => false });
-    return { service, appModel, schedulerClient, analytics };
+    return {
+        service,
+        appModel,
+        schedulerClient,
+        analytics,
+        organizationDesignModel,
+    };
 }
 
 const generate = (
@@ -286,6 +293,27 @@ describe('chart type create inputs', () => {
                 'Custom chart types cannot be built from a dashboard',
             ),
         );
+    });
+});
+
+describe('AppGenerateService.generateApp default design', () => {
+    it("uses the project's default design when no theme is picked", async () => {
+        const { service, appModel, organizationDesignModel } = buildService();
+        organizationDesignModel.getDefaultForProject.mockResolvedValueOnce({
+            designUuid: 'p1',
+            name: 'Project theme',
+            files: [],
+        });
+
+        await generate(service, 'dashboard');
+
+        expect(
+            organizationDesignModel.getDefaultForProject,
+        ).toHaveBeenCalledWith('org-1', 'project-1');
+        expect(
+            (appModel.createWithVersion as ReturnType<typeof vi.fn>).mock
+                .calls[0][0],
+        ).toMatchObject({ design_uuid: 'p1' });
     });
 });
 

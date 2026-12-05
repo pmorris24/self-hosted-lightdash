@@ -9786,6 +9786,9 @@ describe('AiAgentToolsService listDataAppThemes', () => {
                 files: [],
             },
         ]),
+        getDefaultForProject: vi
+            .fn()
+            .mockResolvedValue({ designUuid: 'brand-uuid' }),
     };
 
     it('returns slug, name, isDefault and description for the organization themes', async () => {
@@ -9806,6 +9809,25 @@ describe('AiAgentToolsService listDataAppThemes', () => {
                 description: 'Company colours',
             },
             { slug: 'dark', name: 'Dark', isDefault: false, description: null },
+        ]);
+    });
+
+    it("marks the project's default design as the default", async () => {
+        organizationDesignModel.getDefaultForProject.mockResolvedValueOnce({
+            designUuid: 'dark-uuid',
+        });
+        const service = makeService({ organizationDesignModel });
+
+        const themes = await service
+            .createRuntime(makeRuntimeContext())
+            .listDataAppThemes();
+
+        expect(
+            organizationDesignModel.getDefaultForProject,
+        ).toHaveBeenCalledWith(organizationUuid, projectUuid);
+        expect(themes.map(({ slug, isDefault }) => [slug, isDefault])).toEqual([
+            ['brand', false],
+            ['dark', true],
         ]);
     });
 

@@ -24,6 +24,7 @@ import {
     ApiProjectAccessListResponse,
     ApiProjectBrandResponse,
     ApiProjectColorPaletteResponse,
+    ApiProjectDefaultDesignResponse,
     ApiProjectResponse,
     ApiResultsCacheInvalidationResponse,
     ApiResultsCacheProjectSettingsResponse,
@@ -62,6 +63,7 @@ import {
     SqlChartAsCode,
     UpdateDefaultUserSpaces,
     UpdateMetadata,
+    UpdateProjectDefaultDesignRequest,
     UpdateProjectDetails,
     UpdateProjectMember,
     UserWarehouseCredentials,
@@ -1270,6 +1272,57 @@ Migrate to the v2 async query flow: [Execute SQL query](https://docs.lightdash.c
                 .getProjectService()
                 .updateProjectBrand(req.account, projectUuid, null),
         };
+    }
+
+    /**
+     * Get the project's default design (theme), else the organization default.
+     * @summary Get project default design
+     */
+    @Middlewares([allowApiKeyAuthentication, isAuthenticated])
+    @SuccessResponse('200', 'Success')
+    @Get('{projectUuid}/defaultDesign')
+    @OperationId('getProjectDefaultDesign')
+    async getProjectDefaultDesign(
+        @Path() projectUuid: string,
+        @Request() req: express.Request,
+    ): Promise<ApiProjectDefaultDesignResponse> {
+        assertRegisteredAccount(req.account);
+        this.setStatus(200);
+        return {
+            status: 'ok',
+            results: await this.services
+                .getProjectService()
+                .getProjectDefaultDesign(req.account, projectUuid),
+        };
+    }
+
+    /**
+     * Set the project's default design; null falls back to the organization default.
+     * @summary Update project default design
+     */
+    @Middlewares([
+        allowApiKeyAuthentication,
+        isAuthenticated,
+        unauthorisedInDemo,
+    ])
+    @SuccessResponse('200', 'Success')
+    @Patch('{projectUuid}/defaultDesign')
+    @OperationId('updateProjectDefaultDesign')
+    async updateProjectDefaultDesign(
+        @Path() projectUuid: string,
+        @Body() body: UpdateProjectDefaultDesignRequest,
+        @Request() req: express.Request,
+    ): Promise<ApiSuccessEmpty> {
+        assertRegisteredAccount(req.account);
+        await this.services
+            .getProjectService()
+            .updateProjectDefaultDesign(
+                req.account,
+                projectUuid,
+                body.designUuid,
+            );
+        this.setStatus(200);
+        return { status: 'ok', results: undefined };
     }
 
     /**

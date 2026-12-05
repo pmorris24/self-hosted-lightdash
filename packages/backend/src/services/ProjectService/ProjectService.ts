@@ -211,6 +211,7 @@ import {
     normalizeIndexColumns,
     normalizeWarehouseCredentials,
     NotFoundError,
+    NotImplementedError,
     omitDisallowedParameterValues,
     OpenIdIdentityIssuerType,
     ParameterError,
@@ -318,6 +319,7 @@ import {
     type AgentConnectionTaskEffect,
     type AgentSqlScope,
     type ApiCreateProjectResults,
+    type ApiOrganizationDesign,
     type ChartUsageIn,
     type DashboardTileParameterInputs,
     type DataTimezonePreviewRequest,
@@ -426,6 +428,7 @@ import { GroupsModel } from '../../models/GroupsModel';
 import { JobModel } from '../../models/JobModel/JobModel';
 import { OnboardingModel } from '../../models/OnboardingModel/OnboardingModel';
 import type { OrganizationBrandModel } from '../../models/OrganizationBrandModel';
+import type { OrganizationDesignModel } from '../../models/OrganizationDesignModel';
 import { OrganizationModel } from '../../models/OrganizationModel';
 import { OrganizationSettingsModel } from '../../models/OrganizationSettingsModel';
 import { ProjectCompileLogModel } from '../../models/ProjectCompileLogModel';
@@ -833,6 +836,10 @@ export type ProjectServiceArguments = {
         OrganizationBrandModel,
         'findBrand' | 'deleteUnusedBrandLogoFiles'
     >;
+    organizationDesignModel?: Pick<
+        OrganizationDesignModel,
+        'findInOrganization' | 'getDefault'
+    >;
     organizationSettingsModel: OrganizationSettingsModel;
     githubAppInstallationsModel?: GithubAppInstallationsModel;
     projectContextModel?: {
@@ -1063,6 +1070,8 @@ export class ProjectService
 
     organizationBrandModel: ProjectServiceArguments['organizationBrandModel'];
 
+    organizationDesignModel: ProjectServiceArguments['organizationDesignModel'];
+
     organizationSettingsModel: OrganizationSettingsModel;
 
     githubAppInstallationsModel: GithubAppInstallationsModel | undefined;
@@ -1147,6 +1156,7 @@ export class ProjectService
         directAccessService,
         contentVerificationModel,
         organizationBrandModel,
+        organizationDesignModel,
         organizationSettingsModel,
         githubAppInstallationsModel,
         projectContextModel,
@@ -1270,6 +1280,7 @@ export class ProjectService
         this.directAccessService = directAccessService;
         this.contentVerificationModel = contentVerificationModel;
         this.organizationBrandModel = organizationBrandModel;
+        this.organizationDesignModel = organizationDesignModel;
         this.organizationSettingsModel = organizationSettingsModel;
         this.githubAppInstallationsModel = githubAppInstallationsModel;
         this.projectContextModel = projectContextModel;
@@ -17717,6 +17728,64 @@ export class ProjectService
             projectUuid,
             colorPaletteUuid,
         );
+    }
+
+    private getOrganizationDesignModel() {
+        if (!this.organizationDesignModel) {
+            throw new NotImplementedError('Designs are not available');
+        }
+        return this.organizationDesignModel;
+    }
+
+    /** The project's default design, else the organization default. */
+    async getProjectDefaultDesign(
+        account: Account,
+        projectUuid: string,
+    ): Promise<ApiOrganizationDesign | null> {
+        const { organizationUuid } =
+            await this.projectModel.getSummary(projectUuid);
+        if (
+            this.createAuditedAbility(account).cannot(
+                'view',
+                subject('Project', { organizationUuid, projectUuid }),
+            )
+        ) {
+            throw new ForbiddenError();
+        }
+        const designModel = this.getOrganizationDesignModel();
+        const designUuid =
+            await this.projectModel.getDefaultDesignUuid(projectUuid);
+        const projectDesign = designUuid
+            ? await designModel.findInOrganization(organizationUuid, designUuid)
+            : undefined;
+        return projectDesign ?? designModel.getDefault(organizationUuid);
+    }
+
+    async updateProjectDefaultDesign(
+        account: Account,
+        projectUuid: string,
+        designUuid: string | null,
+    ): Promise<void> {
+        const { organizationUuid } =
+            await this.projectModel.getSummary(projectUuid);
+        if (
+            this.createAuditedAbility(account).cannot(
+                'update',
+                subject('Project', { organizationUuid, projectUuid }),
+            )
+        ) {
+            throw new ForbiddenError();
+        }
+        if (
+            designUuid !== null &&
+            !(await this.getOrganizationDesignModel().findInOrganization(
+                organizationUuid,
+                designUuid,
+            ))
+        ) {
+            throw new ParameterError(`Design not found: ${designUuid}`);
+        }
+        await this.projectModel.updateDefaultDesign(projectUuid, designUuid);
     }
 
     async getProjectBrand(

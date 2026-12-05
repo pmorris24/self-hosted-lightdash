@@ -17,6 +17,7 @@ import {
     DbOrganizationDesign,
     OrganizationDesignsTableName,
 } from '../database/entities/organizationDesigns';
+import { ProjectTableName } from '../database/entities/projects';
 
 type OrganizationDesignModelArguments = {
     database: Knex;
@@ -295,6 +296,24 @@ export class OrganizationDesignModel {
             .orderBy('created_at', 'asc')
             .orderBy('file_uuid', 'asc');
         return mapDbDesign(row, files);
+    }
+
+    /** The project's default design when set (and in this org), else the org default. */
+    async getDefaultForProject(
+        organizationUuid: string,
+        projectUuid: string,
+    ): Promise<ApiOrganizationDesign | null> {
+        const project = await this.database(ProjectTableName)
+            .select('default_design_uuid')
+            .where('project_uuid', projectUuid)
+            .first();
+        const projectDesign = project?.default_design_uuid
+            ? await this.findInOrganization(
+                  organizationUuid,
+                  project.default_design_uuid,
+              )
+            : undefined;
+        return projectDesign ?? this.getDefault(organizationUuid);
     }
 
     async update(

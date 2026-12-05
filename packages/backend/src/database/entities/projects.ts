@@ -44,6 +44,7 @@ export type DbProject = {
     project_defaults: ProjectDefaults | null;
     color_palette_uuid: string | null;
     brand: DbOrganizationBrand | null;
+    default_design_uuid: string | null;
     table_groups: Record<string, GroupType> | null;
     expires_at: Date | null;
     default_preview_expiration_hours: number;
@@ -101,6 +102,7 @@ type UpdateDbProject = Partial<
         | 'project_defaults'
         | 'color_palette_uuid'
         | 'brand'
+        | 'default_design_uuid'
         | 'table_groups'
         | 'expires_at'
         | 'default_preview_expiration_hours'

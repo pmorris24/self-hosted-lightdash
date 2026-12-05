@@ -1496,6 +1496,9 @@ export async function getEnterpriseAppArguments(): Promise<EnterpriseAppArgument
                     directAccessService: repository.getDirectAccessService(),
                     contentVerificationModel:
                         models.getContentVerificationModel(),
+                    organizationBrandModel: models.getOrganizationBrandModel(),
+                    organizationDesignModel:
+                        models.getOrganizationDesignModel(),
                     organizationSettingsModel:
                         models.getOrganizationSettingsModel(),
                     githubAppInstallationsModel:

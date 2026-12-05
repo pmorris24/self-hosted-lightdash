@@ -3080,7 +3080,7 @@ export class McpService extends BaseService {
                                               (theme) =>
                                                   `${theme.slug}: ${theme.name}${
                                                       theme.isDefault
-                                                          ? ' (organization default)'
+                                                          ? ' (default)'
                                                           : ''
                                                   }${
                                                       theme.description
