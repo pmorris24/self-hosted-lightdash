@@ -155,3 +155,7 @@
     flex: none;
     margin-left: auto;
 }
+
+.projectLogo {
+    object-fit: contain;
+}

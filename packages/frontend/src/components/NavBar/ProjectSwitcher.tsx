@@ -57,6 +57,7 @@ import { DraftCheckoutSection } from './DraftCheckoutSection';
 import { getNavBarMenuProps } from './NavBarPortalContext';
 import { useNavLayout } from './NavLayoutContext';
 import { getExpiresInDays } from './previewExpiry';
+import { ProjectLogo } from './ProjectLogo';
 import classes from './ProjectSwitcher.module.css';
 import { isPlaygroundProject, splitSwitcherProjects } from './switcherProjects';
 
@@ -262,6 +263,7 @@ const ProjectRow: FC<{
     return (
         <Menu.Item onClick={() => !isActive && onNavigate(item.projectUuid)}>
             <Group gap="sm" justify="space-between" wrap="nowrap">
+                <ProjectLogo projectUuid={item.projectUuid} />
                 <Tooltip label={item.name} maw={300} disabled={!isTruncated}>
                     <Highlight
                         ref={truncatedRef}
