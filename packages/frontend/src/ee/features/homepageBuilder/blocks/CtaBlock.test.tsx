@@ -22,6 +22,9 @@ vi.mock('../../../../hooks/useProjectBrand', () => ({
         data: projectUuid ? brands.project : undefined,
     }),
 }));
+vi.mock('../../../../providers/App/useApp', () => ({
+    default: () => ({ health: { data: { license: { valid: true } } } }),
+}));
 vi.mock('../../../../hooks/useSpaces', () => ({
     usePersonalSpace: () => ({ data: null }),
 }));

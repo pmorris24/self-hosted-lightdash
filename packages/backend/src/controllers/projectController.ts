@@ -1203,6 +1203,15 @@ Migrate to the v2 async query flow: [Execute SQL query](https://docs.lightdash.c
         };
     }
 
+    // Project brand is white-label, licence-gated like the organization brand
+    private assertProjectBrandLicensed() {
+        if (!this.services.getLicenseService().getLicenseStatus().valid) {
+            throw new ForbiddenError(
+                'Project brand requires an Enterprise license',
+            );
+        }
+    }
+
     /**
      * Get the project's brand, or null when the project uses the organization brand.
      * @summary Get project brand
@@ -1216,6 +1225,7 @@ Migrate to the v2 async query flow: [Execute SQL query](https://docs.lightdash.c
         @Request() req: express.Request,
     ): Promise<ApiProjectBrandResponse> {
         assertRegisteredAccount(req.account);
+        this.assertProjectBrandLicensed();
         this.setStatus(200);
         return {
             status: 'ok',
@@ -1243,6 +1253,7 @@ Migrate to the v2 async query flow: [Execute SQL query](https://docs.lightdash.c
         @Request() req: express.Request,
     ): Promise<ApiProjectBrandResponse> {
         assertRegisteredAccount(req.account);
+        this.assertProjectBrandLicensed();
         this.setStatus(200);
         return {
             status: 'ok',
@@ -1270,6 +1281,7 @@ Migrate to the v2 async query flow: [Execute SQL query](https://docs.lightdash.c
         @Request() req: express.Request,
     ): Promise<ApiProjectBrandResponse> {
         assertRegisteredAccount(req.account);
+        this.assertProjectBrandLicensed();
         this.setStatus(200);
         return {
             status: 'ok',
@@ -1298,6 +1310,7 @@ Migrate to the v2 async query flow: [Execute SQL query](https://docs.lightdash.c
         @Request() req: express.Request,
     ): Promise<ApiOrganizationBrandResponse> {
         assertRegisteredAccount(req.account);
+        this.assertProjectBrandLicensed();
         this.setStatus(200);
         return {
             status: 'ok',
@@ -1325,6 +1338,7 @@ Migrate to the v2 async query flow: [Execute SQL query](https://docs.lightdash.c
         @Request() req: express.Request,
     ): Promise<ApiCreatedColorPaletteResponse> {
         assertRegisteredAccount(req.account);
+        this.assertProjectBrandLicensed();
         this.setStatus(201);
         return {
             status: 'ok',
@@ -1353,6 +1367,7 @@ Migrate to the v2 async query flow: [Execute SQL query](https://docs.lightdash.c
         @Request() req: express.Request,
     ): Promise<ApiOrganizationBrandLogoUploadResponse> {
         assertRegisteredAccount(req.account);
+        this.assertProjectBrandLicensed();
         const contentLength = parseInt(req.headers['content-length'] ?? '', 10);
         if (Number.isNaN(contentLength) || contentLength <= 0) {
             throw new ParameterError(
