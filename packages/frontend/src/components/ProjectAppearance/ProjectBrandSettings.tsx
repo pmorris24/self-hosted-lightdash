@@ -2,8 +2,8 @@ import { Button, Select, Skeleton, Stack } from '@mantine/core';
 import { type FC } from 'react';
 import { useOrganizationDesigns } from '../../features/organizationDesigns/hooks/useOrganizationDesigns';
 import useHealth from '../../hooks/health/useHealth';
-import { useUpdateProjectColorPalette } from '../../hooks/useProject';
 import {
+    useCreateProjectBrandPalette,
     useProjectBrand,
     useProjectDefaultDesign,
     useSaveProjectBrand,
@@ -18,7 +18,7 @@ const ORG_DEFAULT = '__org_default__';
 
 export const ProjectBrandSettings: FC<{
     projectUuid: string;
-    // generating a palette creates an org palette, so the org permission applies
+    // project admin: the palette is created for and applied to this project only
     canManageColorPalette?: boolean;
 }> = ({ projectUuid, canManageColorPalette = false }) => {
     const { data: health } = useHealth();
@@ -31,7 +31,7 @@ export const ProjectBrandSettings: FC<{
         refetch,
     } = useProjectBrand(projectUuid);
     const saveMutation = useSaveProjectBrand(projectUuid);
-    const updateColorPalette = useUpdateProjectColorPalette(projectUuid);
+    const createPalette = useCreateProjectBrandPalette(projectUuid);
     const { data: designs = [] } = useOrganizationDesigns();
     const { data: defaultDesign } = useProjectDefaultDesign(projectUuid);
     const updateDefaultDesign = useUpdateProjectDefaultDesign(projectUuid);
@@ -56,7 +56,7 @@ export const ProjectBrandSettings: FC<{
         <Stack gap="lg">
             <SettingsSection
                 label="Brand"
-                description="Give this project its own brand. Without one it uses the organisation brand. Uploading logos and Brandfetch need permission to update the organisation."
+                description="Give this project its own brand. Without one it uses the organisation brand."
             >
                 <SettingsCard>
                     <Stack gap="md">
@@ -108,7 +108,8 @@ export const ProjectBrandSettings: FC<{
                     key={String(brand?.updatedAt ?? 'none')}
                     brand={brand ?? null}
                     saveMutation={saveMutation}
-                    onPaletteCreated={(uuid) => updateColorPalette.mutate(uuid)}
+                    brandApiPath={`/projects/${projectUuid}/brand`}
+                    createPaletteMutation={createPalette}
                     canFetchBrand={canFetchBrand}
                     canWhiteLabel={canWhiteLabel}
                     canManageColorPalette={canManageColorPalette}

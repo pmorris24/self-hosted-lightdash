@@ -8,6 +8,7 @@ import {
     ApiChartAsCodeUpsertResponse,
     ApiChartListResponse,
     ApiChartSummaryListResponse,
+    ApiCreatedColorPaletteResponse,
     ApiCreateTagResponse,
     ApiCreateTrainingPreviewResponse,
     ApiDashboardAsCodeListResponse,
@@ -19,6 +20,8 @@ import {
     ApiGetProjectMemberResponse,
     ApiGoogleSheetsSyncAsCodeListResponse,
     ApiGoogleSheetsSyncAsCodeUpsertResponse,
+    ApiOrganizationBrandLogoUploadResponse,
+    ApiOrganizationBrandResponse,
     ApiPreviewExpirationProjectSettingsResponse,
     ApiPreviewExpiresAtResponse,
     ApiProjectAccessListResponse,
@@ -63,6 +66,7 @@ import {
     SqlChartAsCode,
     UpdateDefaultUserSpaces,
     UpdateMetadata,
+    UpdateOrganizationBrandRequest,
     UpdateProjectDefaultDesignRequest,
     UpdateProjectDetails,
     UpdateProjectMember,
@@ -90,6 +94,7 @@ import {
     type ApiWarehouseConnectionTestResponse,
     type CalculateSubtotalsFromQuery,
     type CompileMergeQueryRequest,
+    type CreateColorPalette,
     type CreateDashboard,
     type CreateDashboardWithCharts,
     type DataTimezonePreviewRequest,
@@ -1271,6 +1276,98 @@ Migrate to the v2 async query flow: [Execute SQL query](https://docs.lightdash.c
             results: await this.services
                 .getProjectService()
                 .updateProjectBrand(req.account, projectUuid, null),
+        };
+    }
+
+    /**
+     * Fetch a brand profile for a domain from Brandfetch for this project's
+     * brand, without storing it.
+     * @summary Fetch project brand
+     */
+    @Middlewares([
+        allowApiKeyAuthentication,
+        isAuthenticated,
+        unauthorisedInDemo,
+    ])
+    @SuccessResponse('200', 'Success')
+    @Post('{projectUuid}/brand/fetch')
+    @OperationId('fetchProjectBrand')
+    async fetchProjectBrand(
+        @Path() projectUuid: string,
+        @Body() body: UpdateOrganizationBrandRequest,
+        @Request() req: express.Request,
+    ): Promise<ApiOrganizationBrandResponse> {
+        assertRegisteredAccount(req.account);
+        this.setStatus(200);
+        return {
+            status: 'ok',
+            results: await this.services
+                .getOrganizationBrandService()
+                .fetchBrandFromDomain(req.account, body.domain, projectUuid),
+        };
+    }
+
+    /**
+     * Create a chart palette from the project brand and use it for this project.
+     * @summary Create project brand palette
+     */
+    @Middlewares([
+        allowApiKeyAuthentication,
+        isAuthenticated,
+        unauthorisedInDemo,
+    ])
+    @SuccessResponse('201', 'Created')
+    @Post('{projectUuid}/brand/palette')
+    @OperationId('createProjectBrandPalette')
+    async createProjectBrandPalette(
+        @Path() projectUuid: string,
+        @Body() body: CreateColorPalette,
+        @Request() req: express.Request,
+    ): Promise<ApiCreatedColorPaletteResponse> {
+        assertRegisteredAccount(req.account);
+        this.setStatus(201);
+        return {
+            status: 'ok',
+            results: await this.services
+                .getProjectService()
+                .createProjectBrandPalette(req.account, projectUuid, body),
+        };
+    }
+
+    /**
+     * Upload a logo image for the project brand. Send the raw image bytes as
+     * the body (PNG, JPEG, WebP, GIF or SVG). Returns the URL to store in the
+     * project brand's logos.
+     * @summary Upload project brand logo
+     */
+    @Middlewares([
+        allowApiKeyAuthentication,
+        isAuthenticated,
+        unauthorisedInDemo,
+    ])
+    @SuccessResponse('201', 'Created')
+    @Post('{projectUuid}/brand/logos')
+    @OperationId('uploadProjectBrandLogo')
+    async uploadProjectBrandLogo(
+        @Path() projectUuid: string,
+        @Request() req: express.Request,
+    ): Promise<ApiOrganizationBrandLogoUploadResponse> {
+        assertRegisteredAccount(req.account);
+        const contentLength = parseInt(req.headers['content-length'] ?? '', 10);
+        if (Number.isNaN(contentLength) || contentLength <= 0) {
+            throw new ParameterError(
+                'Content-Length must be a positive integer',
+            );
+        }
+        this.setStatus(201);
+        return {
+            status: 'ok',
+            results: await this.services
+                .getOrganizationBrandService()
+                .uploadProjectBrandLogo(req.account, projectUuid, {
+                    body: req,
+                    contentLength,
+                }),
         };
     }
 

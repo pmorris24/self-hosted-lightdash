@@ -79,20 +79,23 @@ export const BrandAppearanceForm: FC<{
         ) => void;
         isLoading: boolean;
     };
-    onPaletteCreated?: (colorPaletteUuid: string) => void;
+    // '/org/brand' (default) or '/projects/{uuid}/brand' for logo upload and Brandfetch
+    brandApiPath?: string;
+    // replaces the org palette create, e.g. a project palette that is applied on create
+    createPaletteMutation?: ReturnType<typeof useCreateColorPalette>;
     canFetchBrand: boolean;
     canWhiteLabel: boolean;
     canManageColorPalette: boolean;
 }> = ({
     brand,
     saveMutation,
-    onPaletteCreated,
+    brandApiPath,
+    createPaletteMutation,
     canFetchBrand,
     canWhiteLabel,
     canManageColorPalette,
 }) => {
-    // Brandfetch preview stays on the org endpoint: it does not save
-    const fetchMutation = useFetchOrganizationBrand();
+    const fetchMutation = useFetchOrganizationBrand(brandApiPath);
     const [generatedPalette, setGeneratedPalette] = useState<string[] | null>(
         null,
     );
@@ -103,7 +106,8 @@ export const BrandAppearanceForm: FC<{
     >('idle');
     const importRun = useRef(0);
     const { data: palettes = [] } = useColorPalettes();
-    const createColorPalette = useCreateColorPalette();
+    const orgCreateColorPalette = useCreateColorPalette();
+    const createColorPalette = createPaletteMutation ?? orgCreateColorPalette;
     const form = useForm<BrandFormValues>({
         initialValues: brandToForm(brand),
         validate: {
@@ -234,6 +238,7 @@ export const BrandAppearanceForm: FC<{
                                         form.setFieldValue('logos', logos)
                                     }
                                     onErrorChange={setLogoError}
+                                    brandApiPath={brandApiPath}
                                 />
                             </Stack>
                             <Stack gap="sm" className={classes.identityPreview}>
@@ -444,12 +449,7 @@ export const BrandAppearanceForm: FC<{
                                 darkColors: values.darkColors,
                             },
                             {
-                                onSuccess: (created) => {
-                                    setIsPaletteModalOpen(false);
-                                    onPaletteCreated?.(
-                                        created.colorPaletteUuid,
-                                    );
-                                },
+                                onSuccess: () => setIsPaletteModalOpen(false),
                             },
                         );
                     }}

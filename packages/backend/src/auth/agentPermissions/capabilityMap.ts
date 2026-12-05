@@ -1788,6 +1788,13 @@ export const REST_OPERATION_CAPABILITIES = {
         AgentCapability.Administration,
     ],
     'ProjectController.updateProjectBrand': [AgentCapability.Administration],
+    'ProjectController.createProjectBrandPalette': [
+        AgentCapability.Administration,
+    ],
+    'ProjectController.fetchProjectBrand': [AgentCapability.Administration],
+    'ProjectController.uploadProjectBrandLogo': [
+        AgentCapability.Administration,
+    ],
     'ProjectController.updateProjectColorPalette': [
         AgentCapability.Administration,
     ],

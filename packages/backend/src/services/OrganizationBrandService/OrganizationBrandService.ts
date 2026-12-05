@@ -88,7 +88,7 @@ export class OrganizationBrandService extends BaseService {
             >;
             projectModel: Pick<
                 ProjectModel,
-                'findBrandLogoFileUuidsInOrganization'
+                'findBrandLogoFileUuidsInOrganization' | 'getSummary'
             >;
             instanceBrandService: Pick<
                 InstanceBrandService,
@@ -194,12 +194,15 @@ export class OrganizationBrandService extends BaseService {
     async fetchBrandFromDomain(
         account: Account,
         domain: string,
+        // previewing a project brand needs project admin, not organization update
+        projectUuid?: string,
     ): Promise<OrganizationBrand> {
         assertIsAccountWithOrg(account);
         const { organizationUuid } = account.organization;
-        const auditedAbility = this.createAuditedAbility(account);
-        if (
-            auditedAbility.cannot(
+        if (projectUuid) {
+            await this.assertCanManageProject(account, projectUuid);
+        } else if (
+            this.createAuditedAbility(account).cannot(
                 'update',
                 subject('Organization', { organizationUuid }),
             )
@@ -352,6 +355,53 @@ export class OrganizationBrandService extends BaseService {
         ) {
             throw new ForbiddenError();
         }
+        return this.storeBrandLogo(
+            organizationUuid,
+            account.user.userUuid,
+            input,
+        );
+    }
+
+    // Project admins brand their own project; no organization permission needed
+    async uploadProjectBrandLogo(
+        account: RegisteredAccount,
+        projectUuid: string,
+        input: { body: Readable; contentLength: number },
+    ): Promise<OrganizationBrandLogoUpload> {
+        const organizationUuid = await this.assertCanManageProject(
+            account,
+            projectUuid,
+        );
+        // shortcut: stored in the org's logo table and served from /org/brand/logos like org uploads (any org member can read); add a project_uuid column if logos must be project-private
+        return this.storeBrandLogo(
+            organizationUuid,
+            account.user.userUuid,
+            input,
+        );
+    }
+
+    private async assertCanManageProject(
+        account: Account,
+        projectUuid: string,
+    ): Promise<string> {
+        const { organizationUuid } =
+            await this.dependencies.projectModel.getSummary(projectUuid);
+        if (
+            this.createAuditedAbility(account).cannot(
+                'manage',
+                subject('Project', { organizationUuid, projectUuid }),
+            )
+        ) {
+            throw new ForbiddenError();
+        }
+        return organizationUuid;
+    }
+
+    private async storeBrandLogo(
+        organizationUuid: string,
+        userUuid: string,
+        input: { body: Readable; contentLength: number },
+    ): Promise<OrganizationBrandLogoUpload> {
         if (!this.hasBrandLogoStorage()) {
             throw new ForbiddenError(
                 'Uploading a brand logo requires an Enterprise license',
@@ -394,7 +444,7 @@ export class OrganizationBrandService extends BaseService {
                 content_type: contentType,
                 data,
                 size_bytes: data.length,
-                created_by_user_uuid: account.user.userUuid,
+                created_by_user_uuid: userUuid,
             });
 
         return { url: `${BRAND_LOGO_FILE_URL_PREFIX}${logoFileUuid}`, format };

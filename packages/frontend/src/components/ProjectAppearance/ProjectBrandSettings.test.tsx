@@ -8,11 +8,16 @@ import {
     waitFor,
 } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { loadImageSize } from '../../hooks/organization/brandLogos';
 import { ProjectBrandSettings } from './ProjectBrandSettings';
 
 const api = vi.hoisted(() => vi.fn());
 vi.mock('../../providers/LightdashApi/useLightdashApi', () => ({
     useLightdashApi: () => api,
+}));
+vi.mock('../../hooks/organization/brandLogos', async (importOriginal) => ({
+    ...(await importOriginal<object>()),
+    loadImageSize: vi.fn(),
 }));
 vi.mock('../../hooks/health/useHealth', () => ({
     default: () => ({
@@ -99,6 +104,33 @@ describe('ProjectBrandSettings', () => {
                 method: 'DELETE',
                 body: undefined,
             }),
+        );
+    });
+
+    it('uploads logos to the project brand endpoint', async () => {
+        vi.mocked(loadImageSize).mockResolvedValue({ width: 64, height: 64 });
+        vi.spyOn(URL, 'createObjectURL').mockReturnValue('blob:logo');
+        vi.spyOn(URL, 'revokeObjectURL').mockImplementation(() => {});
+        renderSettings();
+        fireEvent.click(
+            await screen.findByRole('button', { name: 'Choose logo' }),
+        );
+        const file = new File(['image'], 'logo.png', { type: 'image/png' });
+        fireEvent.change(
+            await screen.findByLabelText('Choose image to upload'),
+            { target: { files: [file] } },
+        );
+        fireEvent.click(
+            await screen.findByRole('button', { name: 'Use image' }),
+        );
+        await waitFor(() =>
+            expect(api).toHaveBeenCalledWith(
+                expect.objectContaining({
+                    url: '/projects/p1/brand/logos',
+                    method: 'POST',
+                    body: file,
+                }),
+            ),
         );
     });
 

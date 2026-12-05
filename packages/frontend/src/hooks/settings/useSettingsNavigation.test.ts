@@ -701,3 +701,51 @@ describe('AI analysis settings navigation', () => {
         ).toBeUndefined();
     });
 });
+
+describe('Project brand settings navigation', () => {
+    it.each([
+        ['manage', true],
+        ['update', false],
+    ])('%s project permission shows Brand: %s', (action, visible) => {
+        const { result } = renderHook(() =>
+            useSettingsNavigation(
+                settingsContext({
+                    organization: {
+                        organizationUuid: 'org',
+                        name: 'Organization',
+                    },
+                    project: {
+                        projectUuid: 'project',
+                        organizationUuid: 'org',
+                        name: 'Project',
+                    } as Project,
+                    // project admin only: no organization abilities
+                    user: {
+                        ability: new Ability([
+                            {
+                                action,
+                                subject: 'Project',
+                                conditions: {
+                                    organizationUuid: 'org',
+                                    projectUuid: 'project',
+                                },
+                            },
+                        ]),
+                    } as SettingsContext['user'],
+                    projectSettingsAccess: {
+                        type: 'full',
+                        defaultPage: 'settings',
+                    },
+                }),
+            ),
+        );
+        const brand = result.current
+            .find(({ id }) => id === 'current-project')!
+            .items.find(({ label }) => label === 'Brand');
+        expect(brand?.to).toBe(
+            visible
+                ? '/generalSettings/projectManagement/project/brand'
+                : undefined,
+        );
+    });
+});

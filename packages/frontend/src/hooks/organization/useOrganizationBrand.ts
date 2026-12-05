@@ -28,12 +28,14 @@ export const useOrganizationBrand = (
     });
 };
 
+// brandApiPath: '/org/brand' or '/projects/{uuid}/brand'
 const fetchOrganizationBrand = async (
     lightdashApi: LightdashApi,
     data: UpdateOrganizationBrandRequest,
+    brandApiPath = '/org/brand',
 ) =>
     lightdashApi<OrganizationBrand>({
-        url: `/org/brand/fetch`,
+        url: `${brandApiPath}/fetch`,
         method: 'POST',
         body: JSON.stringify(data),
     });
@@ -43,7 +45,7 @@ const fetchOrganizationBrand = async (
  * The caller decides what to do with the result (e.g. populate a form so the
  * user can review and edit before saving).
  */
-export const useFetchOrganizationBrand = () => {
+export const useFetchOrganizationBrand = (brandApiPath = '/org/brand') => {
     const lightdashApi = useLightdashApi();
     const { showToastApiError } = useToaster();
     return useMutation<
@@ -52,7 +54,7 @@ export const useFetchOrganizationBrand = () => {
         UpdateOrganizationBrandRequest
     >(
         (data: UpdateOrganizationBrandRequest) =>
-            fetchOrganizationBrand(lightdashApi, data),
+            fetchOrganizationBrand(lightdashApi, data, brandApiPath),
         {
             mutationKey: ['organization_brand_fetch'],
             onError: ({ error }) => {
@@ -137,9 +139,10 @@ export const useSaveOrganizationBrand = (
 const uploadOrganizationBrandLogo = async (
     lightdashApi: LightdashApi,
     file: File,
+    brandApiPath: string,
 ) =>
     lightdashApi<OrganizationBrandLogoUpload>({
-        url: `/org/brand/logos`,
+        url: `${brandApiPath}/logos`,
         method: 'POST',
         body: file,
         headers: {
@@ -147,11 +150,12 @@ const uploadOrganizationBrandLogo = async (
         },
     });
 
-export const useUploadOrganizationBrandLogo = () => {
+export const useUploadOrganizationBrandLogo = (brandApiPath = '/org/brand') => {
     const lightdashApi = useLightdashApi();
     const { showToastApiError } = useToaster();
     return useMutation<OrganizationBrandLogoUpload, ApiError, File>(
-        (file: File) => uploadOrganizationBrandLogo(lightdashApi, file),
+        (file: File) =>
+            uploadOrganizationBrandLogo(lightdashApi, file, brandApiPath),
         {
             mutationKey: ['organization_brand_logo_upload'],
             onError: ({ error }) => {

@@ -4,6 +4,7 @@ import {
     NotFoundError,
     ParameterError,
     type PossibleAbilities,
+    type ProjectSummary,
 } from '@lightdash/common';
 import fetch, { Response } from 'node-fetch';
 import { Readable } from 'node:stream';
@@ -33,6 +34,13 @@ const organizationBrandModel = {
 };
 const projectModel = {
     findBrandLogoFileUuidsInOrganization: vi.fn(async () => [] as string[]),
+    getSummary: vi.fn(
+        async (projectUuid: string) =>
+            ({
+                organizationUuid: 'test-org-uuid',
+                projectUuid,
+            }) as unknown as ProjectSummary,
+    ),
 };
 beforeEach(() => vi.clearAllMocks());
 describe('brand logos', () => {
@@ -183,6 +191,63 @@ describe('brand logos', () => {
         expect(
             organizationBrandModel.createBrandLogoFile,
         ).not.toHaveBeenCalled();
+    });
+
+    describe('project logo upload', () => {
+        const projectUuid = 'p1';
+        const svg =
+            '<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32"><rect width="32" height="32"/></svg>';
+        const uploadAs = (rules: Ability<PossibleAbilities>['rules']) => {
+            const account = buildAccount();
+            account.user.ability = new Ability<PossibleAbilities>(rules);
+            return buildLicensedService().uploadProjectBrandLogo(
+                account,
+                projectUuid,
+                {
+                    body: Readable.from([Buffer.from(svg)]),
+                    contentLength: svg.length,
+                },
+            );
+        };
+
+        it('allows a project admin without organization permissions', async () => {
+            await expect(
+                uploadAs([
+                    {
+                        action: 'manage',
+                        subject: 'Project',
+                        conditions: { projectUuid },
+                    },
+                ]),
+            ).resolves.toEqual({
+                url: '/api/v1/org/brand/logos/6f1d0a52-8b0a-4b6a-9a52-3f0a7c1f2d11',
+                format: 'svg',
+            });
+            expect(
+                organizationBrandModel.createBrandLogoFile.mock.calls[0][0]
+                    .organization_uuid,
+            ).toBe('test-org-uuid');
+        });
+
+        it('forbids an organization editor who cannot manage the project', async () => {
+            await expect(
+                uploadAs([
+                    {
+                        action: 'manage',
+                        subject: 'Organization',
+                        conditions: { organizationUuid: 'test-org-uuid' },
+                    },
+                    {
+                        action: 'update',
+                        subject: 'Project',
+                        conditions: { projectUuid },
+                    },
+                ]),
+            ).rejects.toBeInstanceOf(ForbiddenError);
+            expect(
+                organizationBrandModel.createBrandLogoFile,
+            ).not.toHaveBeenCalled();
+        });
     });
 
     it('requires an Enterprise license to upload', async () => {

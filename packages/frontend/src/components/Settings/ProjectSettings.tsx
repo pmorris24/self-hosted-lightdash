@@ -139,17 +139,20 @@ const ProjectSettings: FC<{
         ) ??
             false);
     const isResultsCacheAvailable = health.data?.license?.valid === true;
-    // generating a palette from the brand creates an org palette, so the org
-    // permission applies; an instance palette override disables it
+    // project admins brand their project, independent of organization abilities
+    const canManageProject =
+        !!project &&
+        user.data?.ability.can(
+            'manage',
+            subject('Project', {
+                organizationUuid: project.organizationUuid,
+                projectUuid: project.projectUuid,
+            }),
+        ) === true;
+    // an instance palette override disables the brand palette
     const canManageBrandPalette =
-        !health.data?.appearance.overrideColorPalette?.length &&
-        (user.data?.ability?.can('update', 'Organization') ||
-            user.data?.ability?.can(
-                'manage',
-                subject('OrganizationColorPalette', {
-                    organizationUuid: user.data?.organizationUuid,
-                }),
-            )) === true;
+        canManageProject &&
+        !health.data?.appearance.overrideColorPalette?.length;
     const isDataAppsEnabled = dataAppsFlag?.enabled ?? false;
     const canManageProjectConnections =
         !!project &&

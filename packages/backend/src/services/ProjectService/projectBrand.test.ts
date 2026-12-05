@@ -3,6 +3,7 @@ import {
     ForbiddenError,
     ParameterError,
     type PossibleAbilities,
+    type ProjectSummary,
     type SaveProjectBrandRequest,
 } from '@lightdash/common';
 import { buildAccount } from '../../auth/account/account.mock';
@@ -20,7 +21,10 @@ const licensedConfig = {
 };
 
 const projectModel = {
-    getSummary: vi.fn(async () => ({ organizationUuid, projectUuid })),
+    getSummary: vi.fn(
+        async () =>
+            ({ organizationUuid, projectUuid }) as unknown as ProjectSummary,
+    ),
     findBrand: vi.fn(),
     updateBrand: vi.fn(),
     findBrandLogoFileUuidsInOrganization: vi.fn(async () => [] as string[]),
@@ -33,11 +37,15 @@ const organizationBrandModel = {
     deleteUnusedBrandLogoFiles: vi.fn(async () => 0),
 };
 
+const organizationModel = {
+    createColorPalette: vi.fn(async () => ({ colorPaletteUuid: 'pal-1' })),
+};
 const buildService = () =>
     new ProjectService({
         lightdashConfig: licensedConfig,
-        projectModel,
+        projectModel: { ...projectModel, updateColorPalette: vi.fn() },
         organizationBrandModel,
+        organizationModel,
     } as unknown as ProjectServiceArguments);
 
 const brand: SaveProjectBrandRequest = {
@@ -47,6 +55,14 @@ const brand: SaveProjectBrandRequest = {
     logos: [],
     colors: [],
     fonts: [],
+};
+
+const buildProjectAdmin = () => {
+    const account = buildAccount();
+    account.user.ability = new Ability<PossibleAbilities>([
+        { subject: 'Project', action: 'manage', conditions: { projectUuid } },
+    ]);
+    return account;
 };
 
 beforeEach(() => vi.clearAllMocks());
@@ -62,25 +78,29 @@ describe('project brand', () => {
 
     it('rejects a logo url that is not http(s) or an uploaded file', async () => {
         await expect(
-            buildService().updateProjectBrand(buildAccount(), projectUuid, {
-                ...brand,
-                logos: [
-                    {
-                        type: 'logo',
-                        theme: null,
-                        url: 'ftp://x/logo.png',
-                        format: null,
-                    },
-                ],
-            }),
+            buildService().updateProjectBrand(
+                buildProjectAdmin(),
+                projectUuid,
+                {
+                    ...brand,
+                    logos: [
+                        {
+                            type: 'logo',
+                            theme: null,
+                            url: 'ftp://x/logo.png',
+                            format: null,
+                        },
+                    ],
+                },
+            ),
         ).rejects.toBeInstanceOf(ParameterError);
         expect(projectModel.updateBrand).not.toHaveBeenCalled();
     });
 
-    it('forbids update without project update permission', async () => {
+    it('forbids update without project manage permission', async () => {
         const account = buildAccount();
         account.user.ability = new Ability<PossibleAbilities>([
-            { subject: 'Project', action: ['view'] },
+            { subject: 'Project', action: ['view', 'update'] },
         ]);
         await expect(
             buildService().updateProjectBrand(account, projectUuid, brand),
@@ -88,11 +108,37 @@ describe('project brand', () => {
         expect(projectModel.updateBrand).not.toHaveBeenCalled();
     });
 
+    it('lets a project admin create a brand palette without organization rights', async () => {
+        const colors = Array.from({ length: 20 }, () => '#123456');
+        await expect(
+            buildService().createProjectBrandPalette(
+                buildProjectAdmin(),
+                projectUuid,
+                { name: 'Acme', colors },
+            ),
+        ).resolves.toEqual({ colorPaletteUuid: 'pal-1' });
+        expect(organizationModel.createColorPalette).toHaveBeenCalledWith(
+            organizationUuid,
+            { name: 'Acme', colors },
+        );
+    });
+
+    it('forbids a brand palette without project manage permission', async () => {
+        await expect(
+            buildService().createProjectBrandPalette(
+                buildAccount(),
+                projectUuid,
+                { name: 'Acme', colors: [] },
+            ),
+        ).rejects.toBeInstanceOf(ForbiddenError);
+        expect(organizationModel.createColorPalette).not.toHaveBeenCalled();
+    });
+
     it('clears brand with null', async () => {
         projectModel.updateBrand.mockResolvedValueOnce(null);
         expect(
             await buildService().updateProjectBrand(
-                buildAccount(),
+                buildProjectAdmin(),
                 projectUuid,
                 null,
             ),

@@ -50,6 +50,7 @@ import {
     CopyPreviewContentPayload,
     countCustomDimensionsInMetricQuery,
     countTotalFilterRules,
+    CreateColorPalette,
     CreateJob,
     CreateProject,
     CreateProjectMember,
@@ -214,6 +215,7 @@ import {
     NotImplementedError,
     omitDisallowedParameterValues,
     OpenIdIdentityIssuerType,
+    OrganizationColorPalette,
     ParameterError,
     parseResultsCacheClearCron,
     parseTableCalculationFunctions,
@@ -17788,6 +17790,37 @@ export class ProjectService
         await this.projectModel.updateDefaultDesign(projectUuid, designUuid);
     }
 
+    // Project admins make a brand palette for their project without organization palette rights
+    async createProjectBrandPalette(
+        account: Account,
+        projectUuid: string,
+        data: CreateColorPalette,
+    ): Promise<OrganizationColorPalette> {
+        const { organizationUuid } =
+            await this.projectModel.getSummary(projectUuid);
+        if (
+            this.createAuditedAbility(account).cannot(
+                'manage',
+                subject('Project', { organizationUuid, projectUuid }),
+            )
+        ) {
+            throw new ForbiddenError();
+        }
+        if (!data.colors || data.colors.length !== 20) {
+            throw new ParameterError('Color palette must contain 20 colors');
+        }
+        // shortcut: the row lives in the org palette table (listed with org palettes); only this project is pointed at it
+        const palette = await this.organizationModel.createColorPalette(
+            organizationUuid,
+            data,
+        );
+        await this.projectModel.updateColorPalette(
+            projectUuid,
+            palette.colorPaletteUuid,
+        );
+        return palette;
+    }
+
     async getProjectBrand(
         account: Account,
         projectUuid: string,
@@ -17814,7 +17847,7 @@ export class ProjectService
             await this.projectModel.getSummary(projectUuid);
         if (
             this.createAuditedAbility(account).cannot(
-                'update',
+                'manage',
                 subject('Project', { organizationUuid, projectUuid }),
             )
         ) {

@@ -1083,14 +1083,6 @@ export const useSettingsNavigation = (
                     exact: true,
                 },
                 {
-                    label: 'Brand',
-                    to: `${base}/brand`,
-                    icon: IconBrush,
-                    keywords: ['branding', 'logo', 'name', 'theme'],
-                    children: [],
-                    exact: true,
-                },
-                {
                     label: 'Appearance',
                     to: `${base}/appearance`,
                     icon: IconPalette,
@@ -1109,7 +1101,16 @@ export const useSettingsNavigation = (
                     }),
                 )
             ) {
+                // project admins brand their project; no organization rights needed
                 projectItems.push(
+                    {
+                        label: 'Brand',
+                        to: `${base}/brand`,
+                        icon: IconBrush,
+                        keywords: ['branding', 'logo', 'name', 'theme'],
+                        children: [],
+                        exact: true,
+                    },
                     {
                         label: 'Project access',
                         to: `${base}/projectAccess`,

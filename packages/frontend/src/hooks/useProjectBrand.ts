@@ -1,5 +1,7 @@
 import {
+    type ApiCreatedColorPaletteResponse,
     type ApiError,
+    type CreateColorPalette,
     type ApiOrganizationDesign,
     type ProjectBrand,
     type SaveProjectBrandRequest,
@@ -98,6 +100,39 @@ export const useUpdateProjectDefaultDesign = (projectUuid: string) => {
             onError: ({ error }) => {
                 showToastApiError({
                     title: 'Failed to update default theme',
+                    apiError: error,
+                });
+            },
+        },
+    );
+};
+
+// Creates a palette from the project brand and points this project at it
+export const useCreateProjectBrandPalette = (projectUuid: string) => {
+    const lightdashApi = useLightdashApi();
+    const queryClient = useQueryClient();
+    const { showToastSuccess, showToastApiError } = useToaster();
+    return useMutation<
+        ApiCreatedColorPaletteResponse['results'],
+        ApiError,
+        CreateColorPalette
+    >(
+        (data) =>
+            lightdashApi<ApiCreatedColorPaletteResponse['results']>({
+                url: `/projects/${projectUuid}/brand/palette`,
+                method: 'POST',
+                body: JSON.stringify(data),
+            }),
+        {
+            mutationKey: ['project_brand_palette_create', projectUuid],
+            onSuccess: async () => {
+                await queryClient.invalidateQueries(['project', projectUuid]);
+                await queryClient.invalidateQueries(['color_palettes']);
+                showToastSuccess({ title: 'Project color palette updated' });
+            },
+            onError: ({ error }) => {
+                showToastApiError({
+                    title: 'Failed to create project color palette',
                     apiError: error,
                 });
             },

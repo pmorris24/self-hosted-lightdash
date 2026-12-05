@@ -28,8 +28,9 @@ export const BrandLogoModal: FC<{
     logo: OrganizationBrandLogo | null;
     onClose: () => void;
     onApply: (url: string, format: string | null) => void;
-}> = ({ logo, onClose, onApply }) => {
-    const uploadMutation = useUploadOrganizationBrandLogo();
+    brandApiPath?: string;
+}> = ({ logo, onClose, onApply, brandApiPath }) => {
+    const uploadMutation = useUploadOrganizationBrandLogo(brandApiPath);
     const [file, setFile] = useState<{ file: File; url: string } | null>(null);
     const [url, setUrl] = useState(
         logo && isImageUrl(logo.url) ? logo.url : '',

@@ -21,6 +21,7 @@ type Props = {
     disabled: boolean;
     onChange: (logos: OrganizationBrandLogo[]) => void;
     onErrorChange: (error: string | null) => void;
+    brandApiPath?: string;
 };
 
 export const BrandLogoField: FC<Props> = ({
@@ -29,6 +30,7 @@ export const BrandLogoField: FC<Props> = ({
     disabled,
     onChange,
     onErrorChange,
+    brandApiPath,
 }) => {
     const [isModalOpen, setIsModalOpen] = useState(false);
     const logo = pickBrandLogo(logos);
@@ -105,6 +107,7 @@ export const BrandLogoField: FC<Props> = ({
                     logo={logo}
                     onClose={() => setIsModalOpen(false)}
                     onApply={replaceLogo}
+                    brandApiPath={brandApiPath}
                 />
             )}
         </Stack>
