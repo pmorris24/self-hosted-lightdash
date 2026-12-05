@@ -1,4 +1,4 @@
-import { useLocation, useParams } from 'react-router';
+import { useParams } from 'react-router';
 import { validate as isUuidString } from 'uuid';
 import useApp from '../providers/App/useApp';
 import { useProjects } from './useProjects';
@@ -7,7 +7,9 @@ import { useProjects } from './useProjects';
 // In-app URLs use the project slug, so resolve it like ProjectRoute does.
 export const useRouteProjectUuid = (): string | undefined => {
     const { projectUuid: identifier } = useParams<{ projectUuid: string }>();
-    const isProjectPath = useLocation().pathname.startsWith('/projects/');
+    // Not useLocation: it throws outside a Router (the SDK mounts AppProvider outside its MemoryRouter).
+    // useParams returns {} there, and re-renders on navigation inside one.
+    const isProjectPath = window.location.pathname.startsWith('/projects/');
     const routeIdentifier = isProjectPath ? identifier : undefined;
     const isSlug = !!routeIdentifier && !isUuidString(routeIdentifier);
     const { health } = useApp();
