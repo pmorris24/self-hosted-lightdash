@@ -1707,6 +1707,7 @@ export const REST_OPERATION_CAPABILITIES = {
         AgentCapability.Administration,
     ],
     'ProjectController.createTag': [AgentCapability.ContentWrite],
+    'ProjectController.deleteProjectBrand': [AgentCapability.Administration],
     'ProjectController.deleteTag': [AgentCapability.Delete],
     'ProjectController.getAgentSqlScope': [AgentCapability.ReadDiscover],
     'ProjectController.getChartSummariesInProject': [
@@ -1718,7 +1719,9 @@ export const REST_OPERATION_CAPABILITIES = {
     'ProjectController.getMergedManifest': [AgentCapability.ReadDiscover],
     'ProjectController.getProject': [AgentCapability.ReadDiscover],
     'ProjectController.getProjectAccessList': [AgentCapability.ReadDiscover],
+    'ProjectController.getProjectBrand': [AgentCapability.ReadDiscover],
     'ProjectController.getProjectColorPalette': [AgentCapability.ReadDiscover],
+    'ProjectController.getProjectDefaultDesign': [AgentCapability.ReadDiscover],
     'ProjectController.getProjectGroupAccesses': [AgentCapability.ReadDiscover],
     'ProjectController.getProjectMember': [AgentCapability.ReadDiscover],
     'ProjectController.getProjectPreviewExpirationSettings': [
@@ -1784,7 +1787,11 @@ export const REST_OPERATION_CAPABILITIES = {
         AgentCapability.Publish,
         AgentCapability.Administration,
     ],
+    'ProjectController.updateProjectBrand': [AgentCapability.Administration],
     'ProjectController.updateProjectColorPalette': [
+        AgentCapability.Administration,
+    ],
+    'ProjectController.updateProjectDefaultDesign': [
         AgentCapability.Administration,
     ],
     'ProjectController.updateProjectDetails': [
