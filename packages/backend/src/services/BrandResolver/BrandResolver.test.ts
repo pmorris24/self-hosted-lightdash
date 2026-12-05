@@ -5,7 +5,7 @@ import type {
 } from '@lightdash/common';
 import { BrandResolver } from './BrandResolver';
 
-const projectUuid = 'project-uuid';
+const projectUuid = 'd3c0ffee-1111-4000-8000-000000000001';
 const organizationUuid = 'org-uuid';
 const logoFileUuid = '11111111-2222-3333-4444-555555555555';
 
@@ -109,7 +109,33 @@ describe('BrandResolver.forProject', () => {
         });
         expect(organizationBrandModel.findBrandLogoFile).toHaveBeenCalledWith(
             organizationUuid,
-            logoFileUuid,
+            { logoFileUuid, projectUuid: null },
+        );
+    });
+
+    it('loads a project-scoped uploaded logo within its project', async () => {
+        const projectLogoFileUuid = 'a1b2c3d4-0000-4000-8000-000000000002';
+        const { resolver, organizationBrandModel } = setup({
+            project: {
+                ...projectBrand,
+                logos: [
+                    {
+                        type: 'symbol',
+                        theme: 'dark',
+                        url: `/api/v1/projects/${projectUuid}/brand/logos/${projectLogoFileUuid}`,
+                        format: 'png',
+                    },
+                ],
+            },
+        });
+        const resolved = await resolver.forProject(projectUuid);
+        expect(resolved?.logoFile).toEqual({
+            contentType: 'image/png',
+            data: Buffer.from('png'),
+        });
+        expect(organizationBrandModel.findBrandLogoFile).toHaveBeenCalledWith(
+            organizationUuid,
+            { logoFileUuid: projectLogoFileUuid, projectUuid },
         );
     });
 

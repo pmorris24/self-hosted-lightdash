@@ -38,7 +38,7 @@ export const BRAND_LOGO_FILE_URL_PATTERN = new RegExp(
     `^/api/v1/org/brand/logos/(${UUID_PATTERN})$`,
     'i',
 );
-const PROJECT_BRAND_LOGO_FILE_URL_PATTERN = new RegExp(
+export const PROJECT_BRAND_LOGO_FILE_URL_PATTERN = new RegExp(
     `^/api/v1/projects/(${UUID_PATTERN})/brand/logos/(${UUID_PATTERN})$`,
     'i',
 );

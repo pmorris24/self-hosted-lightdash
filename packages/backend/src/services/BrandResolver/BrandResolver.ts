@@ -7,7 +7,10 @@ import type { OrganizationBrandModel } from '../../models/OrganizationBrandModel
 import type { ProjectModel } from '../../models/ProjectModel/ProjectModel';
 import { BaseService } from '../BaseService';
 import type { LicenseService } from '../LicenseService/LicenseService';
-import { BRAND_LOGO_FILE_URL_PATTERN } from '../OrganizationBrandService/OrganizationBrandService';
+import {
+    BRAND_LOGO_FILE_URL_PATTERN,
+    PROJECT_BRAND_LOGO_FILE_URL_PATTERN,
+} from '../OrganizationBrandService/OrganizationBrandService';
 
 export type BrandLogoFile = { contentType: string; data: Buffer };
 
@@ -49,13 +52,26 @@ export class BrandResolver extends BaseService {
             ]);
             const brand = resolveBrand(projectBrand, organizationBrand ?? null);
             if (!brand) return null;
-            const logoFileUuid = brand.logoUrl?.match(
-                BRAND_LOGO_FILE_URL_PATTERN,
-            )?.[1];
-            const logoFile = logoFileUuid
+            // Uploaded logos are scoped: org logos live under /org/brand, project logos under /projects/{uuid}/brand
+            const projectMatch = brand.logoUrl?.match(
+                PROJECT_BRAND_LOGO_FILE_URL_PATTERN,
+            );
+            const orgMatch = brand.logoUrl?.match(BRAND_LOGO_FILE_URL_PATTERN);
+            let scope:
+                | { logoFileUuid: string; projectUuid: string | null }
+                | undefined;
+            if (projectMatch)
+                scope = {
+                    logoFileUuid: projectMatch[2],
+                    projectUuid: projectMatch[1],
+                };
+            else if (orgMatch)
+                scope = { logoFileUuid: orgMatch[1], projectUuid: null };
+            const logoFileUuid = scope?.logoFileUuid;
+            const logoFile = scope
                 ? await this.dependencies.organizationBrandModel.findBrandLogoFile(
                       organizationUuid,
-                      logoFileUuid,
+                      scope,
                   )
                 : undefined;
             return {
