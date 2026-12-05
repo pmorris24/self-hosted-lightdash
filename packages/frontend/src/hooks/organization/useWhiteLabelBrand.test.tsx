@@ -6,6 +6,7 @@ import { useWhiteLabelBrand } from './useWhiteLabelBrand';
 const state = vi.hoisted(() => ({
     orgBrand: undefined as OrganizationBrand | null | undefined,
     projectBrands: {} as Record<string, ProjectBrand | null>,
+    projectError: false,
 }));
 vi.mock('../../providers/App/useApp', () => ({
     default: () => ({
@@ -32,7 +33,7 @@ vi.mock('../useProjectBrand', () => ({
             projectUuid && (options?.enabled ?? true)
                 ? state.projectBrands[projectUuid]
                 : undefined,
-        isError: false,
+        isError: state.projectError,
     }),
 }));
 vi.mock('../../ee/providers/Embed/useIsEmbedded', () => ({
@@ -72,6 +73,7 @@ const projectBrand: ProjectBrand = {
 beforeEach(() => {
     state.orgBrand = orgBrand;
     state.projectBrands = {};
+    state.projectError = false;
 });
 
 describe('useWhiteLabelBrand', () => {
@@ -117,5 +119,15 @@ describe('useWhiteLabelBrand', () => {
     it('waits for the project brand before resolving', () => {
         const { result } = renderHook(() => useWhiteLabelBrand('p1'));
         expect(result.current.isResolved).toBe(false);
+    });
+
+    it('falls back to the org brand when the project brand query errors', () => {
+        state.projectError = true;
+        const { result } = renderHook(() => useWhiteLabelBrand('p1'));
+        expect(result.current).toMatchObject({
+            logoUrl: '/org-logo.png',
+            name: 'Acme',
+            isResolved: true,
+        });
     });
 });

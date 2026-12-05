@@ -1,8 +1,9 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { act, renderHook } from '@testing-library/react';
+import { act, renderHook, waitFor } from '@testing-library/react';
 import { type FC, type PropsWithChildren } from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import {
+    useProjectBrand,
     useProjectDefaultDesign,
     useSaveProjectBrand,
     useUpdateProjectDefaultDesign,
@@ -79,5 +80,23 @@ describe('project brand hooks', () => {
             'project_default_design',
             'p1',
         ]);
+    });
+
+    it('keeps the previous project brand while the next one loads', async () => {
+        api.mockResolvedValueOnce({ name: 'Exiger' }).mockReturnValueOnce(
+            new Promise(() => {}),
+        );
+        const { result, rerender } = renderHook(
+            ({ projectUuid }) => useProjectBrand(projectUuid),
+            { wrapper, initialProps: { projectUuid: 'p1' } },
+        );
+        await waitFor(() =>
+            expect(result.current.data).toEqual({ name: 'Exiger' }),
+        );
+        rerender({ projectUuid: 'p2' });
+        expect(api).toHaveBeenLastCalledWith(
+            expect.objectContaining({ url: '/projects/p2/brand' }),
+        );
+        expect(result.current.data).toEqual({ name: 'Exiger' });
     });
 });

@@ -22,6 +22,8 @@ export const useProjectBrand = (
                 body: undefined,
             }),
         enabled: !!projectUuid && (options?.enabled ?? true),
+        // Switching projects keeps the last brand until the new one loads (no neutral flash)
+        keepPreviousData: true,
     });
 };
 
