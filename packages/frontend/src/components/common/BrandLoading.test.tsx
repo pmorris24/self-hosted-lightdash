@@ -39,6 +39,12 @@ vi.mock('../../hooks/organization/useOrganizationBrand', () => ({
         isError: state.brandError,
     }),
 }));
+vi.mock('../../hooks/useRouteProjectUuid', () => ({
+    useRouteProjectUuid: () => undefined,
+}));
+vi.mock('../../hooks/useProjectBrand', () => ({
+    useProjectBrand: () => ({ data: undefined, isError: false }),
+}));
 vi.mock('../../ee/providers/Embed/useIsEmbedded', () => ({
     default: () => state.embedded,
 }));

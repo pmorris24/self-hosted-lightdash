@@ -1,0 +1,103 @@
+import {
+    type ApiError,
+    type ApiOrganizationDesign,
+    type ProjectBrand,
+    type SaveProjectBrandRequest,
+} from '@lightdash/common';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useLightdashApi } from '../providers/LightdashApi/useLightdashApi';
+import useToaster from './toaster/useToaster';
+
+export const useProjectBrand = (
+    projectUuid?: string,
+    options?: { enabled?: boolean },
+) => {
+    const lightdashApi = useLightdashApi();
+    return useQuery<ProjectBrand | null, ApiError>({
+        queryKey: ['project_brand', projectUuid],
+        queryFn: () =>
+            lightdashApi<ProjectBrand | null>({
+                url: `/projects/${projectUuid}/brand`,
+                method: 'GET',
+                body: undefined,
+            }),
+        enabled: !!projectUuid && (options?.enabled ?? true),
+    });
+};
+
+// null clears the project brand (DELETE: the API rejects a PUT with a null body)
+export const useSaveProjectBrand = (projectUuid: string) => {
+    const lightdashApi = useLightdashApi();
+    const queryClient = useQueryClient();
+    const { showToastSuccess, showToastApiError } = useToaster();
+    return useMutation<
+        ProjectBrand | null,
+        ApiError,
+        SaveProjectBrandRequest | null
+    >(
+        (data) =>
+            lightdashApi<ProjectBrand | null>({
+                url: `/projects/${projectUuid}/brand`,
+                method: data ? 'PUT' : 'DELETE',
+                body: data ? JSON.stringify(data) : undefined,
+            }),
+        {
+            mutationKey: ['project_brand_save', projectUuid],
+            onSuccess: async () => {
+                await queryClient.invalidateQueries([
+                    'project_brand',
+                    projectUuid,
+                ]);
+                showToastSuccess({ title: 'Project brand saved' });
+            },
+            onError: ({ error }) => {
+                showToastApiError({
+                    title: 'Failed to save project brand',
+                    apiError: error,
+                });
+            },
+        },
+    );
+};
+
+export const useProjectDefaultDesign = (projectUuid?: string) => {
+    const lightdashApi = useLightdashApi();
+    return useQuery<ApiOrganizationDesign | null, ApiError>({
+        queryKey: ['project_default_design', projectUuid],
+        queryFn: () =>
+            lightdashApi<ApiOrganizationDesign | null>({
+                url: `/projects/${projectUuid}/defaultDesign`,
+                method: 'GET',
+                body: undefined,
+            }),
+        enabled: !!projectUuid,
+    });
+};
+
+export const useUpdateProjectDefaultDesign = (projectUuid: string) => {
+    const lightdashApi = useLightdashApi();
+    const queryClient = useQueryClient();
+    const { showToastApiError } = useToaster();
+    return useMutation<undefined, ApiError, string | null>(
+        (designUuid) =>
+            lightdashApi<undefined>({
+                url: `/projects/${projectUuid}/defaultDesign`,
+                method: 'PATCH',
+                body: JSON.stringify({ designUuid }),
+            }),
+        {
+            mutationKey: ['project_default_design_update', projectUuid],
+            onSuccess: () =>
+                queryClient.invalidateQueries([
+                    'project_default_design',
+                    projectUuid,
+                ]),
+            onError: ({ error }) => {
+                showToastApiError({
+                    title: 'Failed to update default theme',
+                    apiError: error,
+                });
+            },
+        },
+    );
+};

@@ -1,6 +1,7 @@
 import { useEffect, useSyncExternalStore, type FC } from 'react';
 import useEmbed from '../../ee/providers/Embed/useEmbed';
 import { useWhiteLabelBrand } from '../../hooks/organization/useWhiteLabelBrand';
+import { useRouteProjectUuid } from '../../hooks/useRouteProjectUuid';
 import {
     getAppName,
     setAppName,
@@ -14,7 +15,7 @@ type Props = {
 
 const DEFAULT_APP_NAME = 'Lightdash';
 export const BrandedAppNameSync: FC = () => {
-    const { name, isResolved } = useWhiteLabelBrand();
+    const { name, isResolved } = useWhiteLabelBrand(useRouteProjectUuid());
     const brandName = isResolved ? name || DEFAULT_APP_NAME : null;
     useEffect(() => {
         setAppName(brandName);

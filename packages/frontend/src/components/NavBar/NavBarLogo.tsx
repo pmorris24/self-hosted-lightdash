@@ -1,10 +1,13 @@
 import { Box } from '@mantine/core';
 import { useState, type FC } from 'react';
 import { useWhiteLabelBrand } from '../../hooks/organization/useWhiteLabelBrand';
+import { useRouteProjectUuid } from '../../hooks/useRouteProjectUuid';
 import Logo from '../../svgs/logo-icon.svg?react';
 
 export const NavBarLogo: FC = () => {
-    const { logoUrl, name, isResolved } = useWhiteLabelBrand();
+    const { logoUrl, name, isResolved } = useWhiteLabelBrand(
+        useRouteProjectUuid(),
+    );
     const [failedUrl, setFailedUrl] = useState<string | null>(null);
 
     if (!isResolved || (logoUrl && logoUrl === failedUrl)) {

@@ -1,6 +1,7 @@
 import { useEffect, type FC } from 'react';
 import useIsEmbedded from '../../ee/providers/Embed/useIsEmbedded';
 import { useWhiteLabelBrand } from '../../hooks/organization/useWhiteLabelBrand';
+import { useRouteProjectUuid } from '../../hooks/useRouteProjectUuid';
 
 const DEFAULT_FAVICON_URL = '/favicon.ico';
 
@@ -16,7 +17,7 @@ const isSameOrigin = (url: string) => {
 };
 
 export const BrandedFaviconSync: FC = () => {
-    const { logoUrl, isResolved } = useWhiteLabelBrand();
+    const { logoUrl, isResolved } = useWhiteLabelBrand(useRouteProjectUuid());
     const isEmbedded = useIsEmbedded();
 
     useEffect(() => {

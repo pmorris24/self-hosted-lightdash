@@ -414,6 +414,7 @@ import {
     type ApiPreviewExpirationProjectSettingsResponse,
     type ApiPreviewExpiresAtResponse,
 } from './previewExpirationProjectSettings';
+import { type ApiProjectBrandResponse } from './projectBrand';
 import {
     type ApiProjectCompileLogResponse,
     type ApiProjectCompileLogsResponse,
@@ -1927,6 +1928,7 @@ type ApiResults =
     | ApiHomepageLinkMetadataResponse['results']
     | ApiProjectColorPaletteResponse['results']
     | ApiOrganizationBrandResponse['results']
+    | ApiProjectBrandResponse['results']
     | ManagedAgentRuntimeInfo
     | ApiManagedAgentRunResponse['results']
     | ApiManagedAgentRunsListResponse['results']
