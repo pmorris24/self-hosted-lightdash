@@ -1101,16 +1101,18 @@ export const useSettingsNavigation = (
                     }),
                 )
             ) {
-                // project admins brand their project; no organization rights needed
-                projectItems.push(
-                    {
+                // project admins brand their project; white-label needs a valid licence like the org brand
+                if (health?.license?.valid) {
+                    projectItems.push({
                         label: 'Brand',
                         to: `${base}/brand`,
                         icon: IconBrush,
                         keywords: ['branding', 'logo', 'name', 'theme'],
                         children: [],
                         exact: true,
-                    },
+                    });
+                }
+                projectItems.push(
                     {
                         label: 'Project access',
                         to: `${base}/projectAccess`,

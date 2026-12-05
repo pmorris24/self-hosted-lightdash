@@ -26,6 +26,7 @@ import { useOrganizationBrand } from '../../../../hooks/organization/useOrganiza
 import { useProjectBrand } from '../../../../hooks/useProjectBrand';
 import { useProjectUrlIdentifier } from '../../../../hooks/useProjectRoute';
 import { usePersonalSpace } from '../../../../hooks/useSpaces';
+import useApp from '../../../../providers/App/useApp';
 import useTracking from '../../../../providers/Tracking/useTracking';
 import { EventName } from '../../../../types/Events';
 import { resolveInternalPath } from '../../../../utils/url';
@@ -134,7 +135,11 @@ const paintStyle = (paint: CtaPaint, prefix: 'cta' | 'cta-btn') => {
 /** The project brand's colours, else the org brand's. */
 const useBrandColors = (projectUuid: string | undefined) => {
     const { data: orgBrand } = useOrganizationBrand();
-    const { data: projectBrand } = useProjectBrand(projectUuid);
+    const { health } = useApp();
+    // the project brand API is licence-gated
+    const { data: projectBrand } = useProjectBrand(projectUuid, {
+        enabled: !!health.data?.license?.valid,
+    });
     return (projectBrand ?? orgBrand)?.colors;
 };
 

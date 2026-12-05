@@ -139,6 +139,7 @@ const ProjectSettings: FC<{
         ) ??
             false);
     const isResultsCacheAvailable = health.data?.license?.valid === true;
+    const isWhiteLabelAvailable = health.data?.license?.valid === true;
     // project admins brand their project, independent of organization abilities
     const canManageProject =
         !!project &&
@@ -287,21 +288,28 @@ const ProjectSettings: FC<{
                     </ProjectSettingsPage>
                 ),
             },
-            {
-                path: `/brand`,
-                element: (
-                    <ProjectSettingsPage
-                        title="Brand"
-                        description="Customize this project's name, logo and brand colors."
-                    >
-                        <ProjectBrandSettings
-                            key={projectUuid}
-                            projectUuid={projectUuid}
-                            canManageColorPalette={canManageBrandPalette}
-                        />
-                    </ProjectSettingsPage>
-                ),
-            },
+            // project brand is white-label: licence-gated like the org brand
+            ...(isWhiteLabelAvailable
+                ? [
+                      {
+                          path: `/brand`,
+                          element: (
+                              <ProjectSettingsPage
+                                  title="Brand"
+                                  description="Customize this project's name, logo and brand colors."
+                              >
+                                  <ProjectBrandSettings
+                                      key={projectUuid}
+                                      projectUuid={projectUuid}
+                                      canManageColorPalette={
+                                          canManageBrandPalette
+                                      }
+                                  />
+                              </ProjectSettingsPage>
+                          ),
+                      },
+                  ]
+                : []),
             {
                 path: `/appearance`,
                 element: (
@@ -668,6 +676,7 @@ const ProjectSettings: FC<{
         isPgWireEnabled,
         isGitProject,
         isResultsCacheAvailable,
+        isWhiteLabelAvailable,
         user.data?.ability,
         canManageExternalConnections,
         canManageAgentIdentity,
