@@ -263,22 +263,29 @@ const ProjectRow: FC<{
     return (
         <Menu.Item onClick={() => !isActive && onNavigate(item.projectUuid)}>
             <Group gap="sm" justify="space-between" wrap="nowrap">
-                <ProjectLogo projectUuid={item.projectUuid} />
-                <Tooltip label={item.name} maw={300} disabled={!isTruncated}>
-                    <Highlight
-                        ref={truncatedRef}
-                        highlight={searchQuery.length >= 2 ? searchQuery : ''}
-                        {...MENU_TEXT_PROPS}
-                        truncate="end"
-                        maw={260}
-                        miw={0}
-                        flex={1}
-                        fw={isActive ? 600 : 500}
-                        c={isActive ? 'ldGray.9' : 'inherit'}
+                <Group gap="sm" wrap="nowrap" miw={0} flex={1}>
+                    <ProjectLogo projectUuid={item.projectUuid} />
+                    <Tooltip
+                        label={item.name}
+                        maw={300}
+                        disabled={!isTruncated}
                     >
-                        {item.name}
-                    </Highlight>
-                </Tooltip>
+                        <Highlight
+                            ref={truncatedRef}
+                            highlight={
+                                searchQuery.length >= 2 ? searchQuery : ''
+                            }
+                            {...MENU_TEXT_PROPS}
+                            truncate="end"
+                            maw={260}
+                            miw={0}
+                            fw={isActive ? 600 : 500}
+                            c={isActive ? 'ldGray.9' : 'inherit'}
+                        >
+                            {item.name}
+                        </Highlight>
+                    </Tooltip>
+                </Group>
 
                 <Group gap="xs" wrap="nowrap" flex="none">
                     {isActive && <CurrentBadge />}
