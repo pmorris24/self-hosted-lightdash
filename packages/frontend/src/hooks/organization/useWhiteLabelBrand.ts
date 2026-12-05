@@ -19,7 +19,10 @@ export const useWhiteLabelBrand = (
         !!health.data?.license?.valid && health.data.isAuthenticated;
     const enabled = canUseBrand && !!user.data?.organizationUuid && !isEmbedded;
     const { data, isError } = useOrganizationBrand({ enabled });
-    const project = useProjectBrand(projectUuid, { enabled });
+    const project = useProjectBrand(projectUuid, {
+        enabled,
+        keepPreviousData: true,
+    });
     const isProjectResolved =
         !projectUuid || project.isError || project.data !== undefined;
     const isResolved =

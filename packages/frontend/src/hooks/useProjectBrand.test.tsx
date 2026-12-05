@@ -82,21 +82,28 @@ describe('project brand hooks', () => {
         ]);
     });
 
-    it('keeps the previous project brand while the next one loads', async () => {
-        api.mockResolvedValueOnce({ name: 'Exiger' }).mockReturnValueOnce(
-            new Promise(() => {}),
-        );
-        const { result, rerender } = renderHook(
-            ({ projectUuid }) => useProjectBrand(projectUuid),
-            { wrapper, initialProps: { projectUuid: 'p1' } },
-        );
-        await waitFor(() =>
-            expect(result.current.data).toEqual({ name: 'Exiger' }),
-        );
-        rerender({ projectUuid: 'p2' });
-        expect(api).toHaveBeenLastCalledWith(
-            expect.objectContaining({ url: '/projects/p2/brand' }),
-        );
-        expect(result.current.data).toEqual({ name: 'Exiger' });
-    });
+    it.each([
+        [true, { name: 'Exiger' }],
+        [false, undefined],
+    ])(
+        'keepPreviousData %s: data while the next project loads',
+        async (keepPreviousData, expected) => {
+            api.mockResolvedValueOnce({ name: 'Exiger' }).mockReturnValueOnce(
+                new Promise(() => {}),
+            );
+            const { result, rerender } = renderHook(
+                ({ projectUuid }) =>
+                    useProjectBrand(projectUuid, { keepPreviousData }),
+                { wrapper, initialProps: { projectUuid: 'p1' } },
+            );
+            await waitFor(() =>
+                expect(result.current.data).toEqual({ name: 'Exiger' }),
+            );
+            rerender({ projectUuid: 'p2' });
+            expect(api).toHaveBeenLastCalledWith(
+                expect.objectContaining({ url: '/projects/p2/brand' }),
+            );
+            expect(result.current.data).toEqual(expected);
+        },
+    );
 });

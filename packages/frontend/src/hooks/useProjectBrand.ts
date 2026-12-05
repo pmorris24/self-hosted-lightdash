@@ -10,7 +10,7 @@ import useToaster from './toaster/useToaster';
 
 export const useProjectBrand = (
     projectUuid?: string,
-    options?: { enabled?: boolean },
+    options?: { enabled?: boolean; keepPreviousData?: boolean },
 ) => {
     const lightdashApi = useLightdashApi();
     return useQuery<ProjectBrand | null, ApiError>({
@@ -22,8 +22,9 @@ export const useProjectBrand = (
                 body: undefined,
             }),
         enabled: !!projectUuid && (options?.enabled ?? true),
-        // Switching projects keeps the last brand until the new one loads (no neutral flash)
-        keepPreviousData: true,
+        // Opt-in (white-label chrome only): avoids a neutral flash on project switch, but a
+        // settings form would show and could save the previous project's brand
+        keepPreviousData: options?.keepPreviousData ?? false,
     });
 };
 

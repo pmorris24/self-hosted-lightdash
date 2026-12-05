@@ -10,8 +10,17 @@ import { CtaBlockView } from './CtaBlock';
 vi.mock('../../../../hooks/appearance/useProjectColorPalette', () => ({
     useProjectColorPalette: () => ({ data: undefined }),
 }));
+const brands = vi.hoisted(() => ({
+    org: undefined as unknown,
+    project: undefined as unknown,
+}));
 vi.mock('../../../../hooks/organization/useOrganizationBrand', () => ({
-    useOrganizationBrand: () => ({ data: undefined }),
+    useOrganizationBrand: () => ({ data: brands.org }),
+}));
+vi.mock('../../../../hooks/useProjectBrand', () => ({
+    useProjectBrand: (projectUuid?: string) => ({
+        data: projectUuid ? brands.project : undefined,
+    }),
 }));
 vi.mock('../../../../hooks/useSpaces', () => ({
     usePersonalSpace: () => ({ data: null }),
@@ -71,5 +80,35 @@ describe('CtaBlockView links', () => {
         const link = screen.getByRole('link');
         expect(link).toHaveAttribute('href', '/projects/p1/spaces/s1');
         expect(link).not.toHaveAttribute('target');
+    });
+});
+
+describe('CtaBlockView brand theme', () => {
+    afterEach(() => {
+        brands.org = undefined;
+        brands.project = undefined;
+    });
+
+    const brandColor = (hex: string) => ({
+        colors: [{ hex, type: 'brand', brightness: 100 }],
+    });
+
+    it('uses project brand colours inside a project', () => {
+        brands.org = brandColor('#111111');
+        brands.project = brandColor('#00a3e0');
+        renderCta({ type: 'link', url: 'https://example.com' });
+        expect(screen.getByRole('link')).toHaveAttribute(
+            'style',
+            expect.stringContaining('#00a3e0'),
+        );
+    });
+
+    it('falls back to org brand colours without a project brand', () => {
+        brands.org = brandColor('#111111');
+        renderCta({ type: 'link', url: 'https://example.com' });
+        expect(screen.getByRole('link')).toHaveAttribute(
+            'style',
+            expect.stringContaining('#111111'),
+        );
     });
 });

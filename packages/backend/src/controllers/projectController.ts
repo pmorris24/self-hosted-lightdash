@@ -1234,7 +1234,7 @@ Migrate to the v2 async query flow: [Execute SQL query](https://docs.lightdash.c
     @OperationId('updateProjectBrand')
     async updateProjectBrand(
         @Path() projectUuid: string,
-        @Body() body: SaveProjectBrandRequest | null,
+        @Body() body: SaveProjectBrandRequest,
         @Request() req: express.Request,
     ): Promise<ApiProjectBrandResponse> {
         assertRegisteredAccount(req.account);

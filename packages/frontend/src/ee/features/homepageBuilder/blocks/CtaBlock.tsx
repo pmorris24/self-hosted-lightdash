@@ -23,6 +23,7 @@ import { type CSSProperties, type FC } from 'react';
 import { Link } from 'react-router';
 import { useProjectColorPalette } from '../../../../hooks/appearance/useProjectColorPalette';
 import { useOrganizationBrand } from '../../../../hooks/organization/useOrganizationBrand';
+import { useProjectBrand } from '../../../../hooks/useProjectBrand';
 import { useProjectUrlIdentifier } from '../../../../hooks/useProjectRoute';
 import { usePersonalSpace } from '../../../../hooks/useSpaces';
 import useTracking from '../../../../providers/Tracking/useTracking';
@@ -130,6 +131,13 @@ const paintStyle = (paint: CtaPaint, prefix: 'cta' | 'cta-btn') => {
     } as CSSProperties;
 };
 
+/** The project brand's colours, else the org brand's. */
+const useBrandColors = (projectUuid: string | undefined) => {
+    const { data: orgBrand } = useOrganizationBrand();
+    const { data: projectBrand } = useProjectBrand(projectUuid);
+    return (projectBrand ?? orgBrand)?.colors;
+};
+
 const CtaBanner: FC<{
     config: CtaConfig;
     projectUuid: string;
@@ -144,11 +152,11 @@ const CtaBanner: FC<{
     onNavigate,
 }) => {
     const projectUrlIdentifier = useProjectUrlIdentifier();
-    const { data: brand } = useOrganizationBrand();
+    const brandColors = useBrandColors(projectUuid);
     const theme = config.theme ?? 'brand';
     const background = config.background ?? 'none';
     const align = config.align ?? 'center';
-    const paint = resolveCtaPaint(theme, brand?.colors, config.customColor);
+    const paint = resolveCtaPaint(theme, brandColors, config.customColor);
     // A themed background carries the paint and the button inverts it; any
     // other background leaves the paint to the button itself.
     const onBanner =
@@ -260,18 +268,19 @@ const THEME_OPTIONS: {
 ];
 
 const ThemeSwatches: FC<{
+    projectUuid: string;
     value: HomepageCtaTheme;
     customColor: string | undefined;
     paletteSwatches: string[];
     onChange: (theme: HomepageCtaTheme, customColor?: string) => void;
-}> = ({ value, customColor, paletteSwatches, onChange }) => {
-    const { data: brand } = useOrganizationBrand();
+}> = ({ projectUuid, value, customColor, paletteSwatches, onChange }) => {
+    const brandColors = useBrandColors(projectUuid);
     return (
         <Group gap={6} wrap="nowrap">
             {THEME_OPTIONS.map((option) => {
                 const paint = resolveCtaPaint(
                     option.value,
-                    brand?.colors,
+                    brandColors,
                     undefined,
                 );
                 const swatchBg =
@@ -364,6 +373,7 @@ export const CtaBlockBuild: FC<BuildComponentProps> = ({
                         Theme
                     </Text>
                     <ThemeSwatches
+                        projectUuid={projectUuid}
                         value={config.theme ?? 'brand'}
                         customColor={config.customColor}
                         paletteSwatches={palette?.colors ?? []}

@@ -56,7 +56,7 @@ export const ProjectBrandSettings: FC<{
         <Stack gap="lg">
             <SettingsSection
                 label="Brand"
-                description="Give this project its own brand. Without one it uses the organisation brand."
+                description="Give this project its own brand. Without one it uses the organisation brand. Uploading logos and Brandfetch need permission to update the organisation."
             >
                 <SettingsCard>
                     <Stack gap="md">
