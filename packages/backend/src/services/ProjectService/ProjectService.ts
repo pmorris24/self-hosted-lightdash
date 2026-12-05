@@ -17718,6 +17718,7 @@ export class ProjectService
             const palette = await this.organizationModel.findColorPalette(
                 organizationUuid,
                 colorPaletteUuid,
+                projectUuid,
             );
             if (!palette) {
                 throw new ParameterError(
@@ -17809,10 +17810,12 @@ export class ProjectService
         if (!data.colors || data.colors.length !== 20) {
             throw new ParameterError('Color palette must contain 20 colors');
         }
-        // shortcut: the row lives in the org palette table (listed with org palettes); only this project is pointed at it
+        // one brand palette per project: replace the previous one
+        await this.organizationModel.deleteProjectColorPalettes(projectUuid);
         const palette = await this.organizationModel.createColorPalette(
             organizationUuid,
             data,
+            projectUuid,
         );
         await this.projectModel.updateColorPalette(
             projectUuid,
@@ -17856,7 +17859,11 @@ export class ProjectService
 
         let request: SaveProjectBrandRequest | null = null;
         if (body) {
-            if (body.logos.some((logo) => !isAllowedBrandLogoUrl(logo.url))) {
+            if (
+                body.logos.some(
+                    (logo) => !isAllowedBrandLogoUrl(logo.url, projectUuid),
+                )
+            ) {
                 throw new ParameterError(
                     'Logo URLs must start with http:// or https://',
                 );
@@ -17870,6 +17877,12 @@ export class ProjectService
         }
 
         const brand = await this.projectModel.updateBrand(projectUuid, request);
+        if (!brand) {
+            // reset: the brand palette goes with the brand
+            await this.organizationModel.deleteProjectColorPalettes(
+                projectUuid,
+            );
+        }
 
         // Uploaded logos live in a table created by an enterprise-only migration
         if (
@@ -17878,6 +17891,7 @@ export class ProjectService
         ) {
             const orgBrand =
                 await this.organizationBrandModel.findBrand(organizationUuid);
+            // org logos, which project brands made before project logos may still use
             await this.organizationBrandModel.deleteUnusedBrandLogoFiles(
                 organizationUuid,
                 [
@@ -17886,6 +17900,11 @@ export class ProjectService
                         organizationUuid,
                     )),
                 ],
+            );
+            await this.organizationBrandModel.deleteUnusedBrandLogoFiles(
+                organizationUuid,
+                getBrandLogoFileUuids(brand?.logos ?? [], projectUuid),
+                projectUuid,
             );
         }
         return brand;

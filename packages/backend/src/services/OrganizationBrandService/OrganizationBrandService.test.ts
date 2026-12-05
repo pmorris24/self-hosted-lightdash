@@ -117,10 +117,54 @@ describe('brand logos', () => {
         expect(
             await buildLicensedService().getBrandLogo(account, logoUuid),
         ).toEqual({ contentType: logoFile.content_type, data: logoFile.data });
+        // org scope only: a project logo is never served from the org route
         expect(organizationBrandModel.findBrandLogoFile).toHaveBeenCalledWith(
             account.organization.organizationUuid,
-            logoUuid,
+            { logoFileUuid: logoUuid, projectUuid: null },
         );
+    });
+
+    describe('project logo read', () => {
+        const logoUuid = '6f1d0a52-8b0a-4b6a-9a52-3f0a7c1f2d11';
+        const readAs = (projectUuid: string) => {
+            const account = buildAccount();
+            account.user.ability = new Ability<PossibleAbilities>([
+                {
+                    action: 'view',
+                    subject: 'Project',
+                    conditions: { projectUuid: 'p1' },
+                },
+            ]);
+            return buildLicensedService().getProjectBrandLogo(
+                account,
+                projectUuid,
+                logoUuid,
+            );
+        };
+
+        it('serves a logo of a project the user can view, scoped to that project', async () => {
+            organizationBrandModel.findBrandLogoFile.mockResolvedValueOnce({
+                content_type: 'image/png',
+                data: Buffer.from('logo'),
+            });
+            await expect(readAs('p1')).resolves.toEqual({
+                contentType: 'image/png',
+                data: Buffer.from('logo'),
+            });
+            expect(
+                organizationBrandModel.findBrandLogoFile,
+            ).toHaveBeenCalledWith('test-org-uuid', {
+                logoFileUuid: logoUuid,
+                projectUuid: 'p1',
+            });
+        });
+
+        it('forbids users who cannot view the project', async () => {
+            await expect(readAs('p2')).rejects.toBeInstanceOf(ForbiddenError);
+            expect(
+                organizationBrandModel.findBrandLogoFile,
+            ).not.toHaveBeenCalled();
+        });
     });
 
     it('fetches a normalized domain without persisting the brand', async () => {
@@ -220,13 +264,15 @@ describe('brand logos', () => {
                     },
                 ]),
             ).resolves.toEqual({
-                url: '/api/v1/org/brand/logos/6f1d0a52-8b0a-4b6a-9a52-3f0a7c1f2d11',
+                url: '/api/v1/projects/p1/brand/logos/6f1d0a52-8b0a-4b6a-9a52-3f0a7c1f2d11',
                 format: 'svg',
             });
             expect(
-                organizationBrandModel.createBrandLogoFile.mock.calls[0][0]
-                    .organization_uuid,
-            ).toBe('test-org-uuid');
+                organizationBrandModel.createBrandLogoFile.mock.calls[0][0],
+            ).toMatchObject({
+                organization_uuid: 'test-org-uuid',
+                project_uuid: 'p1',
+            });
         });
 
         it('forbids an organization editor who cannot manage the project', async () => {

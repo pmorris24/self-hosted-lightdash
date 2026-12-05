@@ -32,22 +32,48 @@ import type { LicenseService } from '../LicenseService/LicenseService';
 
 const BRANDFETCH_API_URL = 'https://api.brandfetch.io/v2/brands';
 
-const BRAND_LOGO_FILE_URL_PREFIX = '/api/v1/org/brand/logos/';
-export const BRAND_LOGO_FILE_URL_PATTERN =
-    /^\/api\/v1\/org\/brand\/logos\/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$/i;
+const UUID_PATTERN =
+    '[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}';
+export const BRAND_LOGO_FILE_URL_PATTERN = new RegExp(
+    `^/api/v1/org/brand/logos/(${UUID_PATTERN})$`,
+    'i',
+);
+const PROJECT_BRAND_LOGO_FILE_URL_PATTERN = new RegExp(
+    `^/api/v1/projects/(${UUID_PATTERN})/brand/logos/(${UUID_PATTERN})$`,
+    'i',
+);
+
+const getBrandLogoFileUrl = (logoFileUuid: string, projectUuid?: string) =>
+    projectUuid
+        ? `/api/v1/projects/${projectUuid}/brand/logos/${logoFileUuid}`
+        : `/api/v1/org/brand/logos/${logoFileUuid}`;
 
 const DEFAULT_FAVICON_URL = '/favicon.ico';
 
-export const isAllowedBrandLogoUrl = (url: string): boolean =>
-    BRAND_LOGO_FILE_URL_PATTERN.test(url) || /^https?:\/\//i.test(url);
-
+// Uploaded logo file uuids in the org scope, or in this project's scope
 export const getBrandLogoFileUuids = (
     logos: Pick<OrganizationBrandLogo, 'url'>[],
+    projectUuid?: string,
 ): string[] =>
-    logos.flatMap((logo) => {
-        const match = logo.url.match(BRAND_LOGO_FILE_URL_PATTERN);
-        return match ? [match[1].toLowerCase()] : [];
+    logos.flatMap(({ url }) => {
+        if (!projectUuid) {
+            const match = url.match(BRAND_LOGO_FILE_URL_PATTERN);
+            return match ? [match[1].toLowerCase()] : [];
+        }
+        const match = url.match(PROJECT_BRAND_LOGO_FILE_URL_PATTERN);
+        return match && match[1].toLowerCase() === projectUuid.toLowerCase()
+            ? [match[2].toLowerCase()]
+            : [];
     });
+
+// External URLs, org uploads, and (for a project brand) that project's uploads
+export const isAllowedBrandLogoUrl = (
+    url: string,
+    projectUuid?: string,
+): boolean =>
+    /^https?:\/\//i.test(url) ||
+    getBrandLogoFileUuids([{ url }]).length > 0 ||
+    (!!projectUuid && getBrandLogoFileUuids([{ url }], projectUuid).length > 0);
 
 // Subset of the Brandfetch Brand API response we care about
 // https://docs.brandfetch.com/reference/brand-api
@@ -200,7 +226,7 @@ export class OrganizationBrandService extends BaseService {
         assertIsAccountWithOrg(account);
         const { organizationUuid } = account.organization;
         if (projectUuid) {
-            await this.assertCanManageProject(account, projectUuid);
+            await this.assertProjectAbility(account, projectUuid);
         } else if (
             this.createAuditedAbility(account).cannot(
                 'update',
@@ -368,27 +394,28 @@ export class OrganizationBrandService extends BaseService {
         projectUuid: string,
         input: { body: Readable; contentLength: number },
     ): Promise<OrganizationBrandLogoUpload> {
-        const organizationUuid = await this.assertCanManageProject(
+        const organizationUuid = await this.assertProjectAbility(
             account,
             projectUuid,
         );
-        // shortcut: stored in the org's logo table and served from /org/brand/logos like org uploads (any org member can read); add a project_uuid column if logos must be project-private
         return this.storeBrandLogo(
             organizationUuid,
             account.user.userUuid,
             input,
+            projectUuid,
         );
     }
 
-    private async assertCanManageProject(
+    private async assertProjectAbility(
         account: Account,
         projectUuid: string,
+        action: 'manage' | 'view' = 'manage',
     ): Promise<string> {
         const { organizationUuid } =
             await this.dependencies.projectModel.getSummary(projectUuid);
         if (
             this.createAuditedAbility(account).cannot(
-                'manage',
+                action,
                 subject('Project', { organizationUuid, projectUuid }),
             )
         ) {
@@ -401,6 +428,7 @@ export class OrganizationBrandService extends BaseService {
         organizationUuid: string,
         userUuid: string,
         input: { body: Readable; contentLength: number },
+        projectUuid?: string,
     ): Promise<OrganizationBrandLogoUpload> {
         if (!this.hasBrandLogoStorage()) {
             throw new ForbiddenError(
@@ -441,13 +469,14 @@ export class OrganizationBrandService extends BaseService {
         const logoFileUuid =
             await this.dependencies.organizationBrandModel.createBrandLogoFile({
                 organization_uuid: organizationUuid,
+                project_uuid: projectUuid ?? null,
                 content_type: contentType,
                 data,
                 size_bytes: data.length,
                 created_by_user_uuid: userUuid,
             });
 
-        return { url: `${BRAND_LOGO_FILE_URL_PREFIX}${logoFileUuid}`, format };
+        return { url: getBrandLogoFileUrl(logoFileUuid, projectUuid), format };
     }
 
     async getFaviconUrl(
@@ -483,14 +512,39 @@ export class OrganizationBrandService extends BaseService {
         logoFileUuid: string,
     ): Promise<{ contentType: string; data: Buffer }> {
         assertIsAccountWithOrg(account);
-        const { organizationUuid } = account.organization;
+        return this.findBrandLogo(account.organization.organizationUuid, {
+            logoFileUuid,
+            projectUuid: null,
+        });
+    }
+
+    async getProjectBrandLogo(
+        account: Account,
+        projectUuid: string,
+        logoFileUuid: string,
+    ): Promise<{ contentType: string; data: Buffer }> {
+        const organizationUuid = await this.assertProjectAbility(
+            account,
+            projectUuid,
+            'view',
+        );
+        return this.findBrandLogo(organizationUuid, {
+            logoFileUuid,
+            projectUuid,
+        });
+    }
+
+    private async findBrandLogo(
+        organizationUuid: string,
+        scope: { logoFileUuid: string; projectUuid: string | null },
+    ): Promise<{ contentType: string; data: Buffer }> {
         if (!this.hasBrandLogoStorage()) {
             throw new NotFoundError('Brand logo not found');
         }
         const logoFile =
             await this.dependencies.organizationBrandModel.findBrandLogoFile(
                 organizationUuid,
-                logoFileUuid,
+                scope,
             );
         if (!logoFile) {
             throw new NotFoundError('Brand logo not found');

@@ -1372,6 +1372,37 @@ Migrate to the v2 async query flow: [Execute SQL query](https://docs.lightdash.c
     }
 
     /**
+     * Get an uploaded project brand logo image. Serves only logos uploaded to
+     * this project.
+     * @summary Get project brand logo
+     */
+    @Middlewares([allowApiKeyAuthentication, isAuthenticated])
+    @SuccessResponse('200', 'Success')
+    @Get('{projectUuid}/brand/logos/{logoUuid}')
+    @OperationId('getProjectBrandLogo')
+    async getProjectBrandLogo(
+        @Path() projectUuid: UUID,
+        @Path() logoUuid: UUID,
+        @Request() req: express.Request,
+    ): Promise<void> {
+        assertRegisteredAccount(req.account);
+        const { contentType, data } = await this.services
+            .getOrganizationBrandService()
+            .getProjectBrandLogo(req.account, projectUuid, logoUuid);
+        const { res } = req as express.Request & { res: express.Response };
+        res.status(200);
+        res.setHeader('Content-Type', contentType);
+        res.setHeader('Content-Length', String(data.length));
+        res.setHeader('Cache-Control', 'private, max-age=31536000, immutable');
+        res.setHeader('X-Content-Type-Options', 'nosniff');
+        res.setHeader(
+            'Content-Security-Policy',
+            "default-src 'none'; style-src 'unsafe-inline'; sandbox",
+        );
+        res.end(data);
+    }
+
+    /**
      * Get the project's default design (theme), else the organization default.
      * @summary Get project default design
      */

@@ -411,10 +411,13 @@ export class OrganizationModel {
     async createColorPalette(
         organizationUuid: string,
         data: CreateColorPalette,
+        // a project brand palette: kept out of the organization list
+        projectUuid: string | null = null,
     ): Promise<OrganizationColorPalette> {
         const [palette] = await this.database(OrganizationColorPaletteTableName)
             .insert({
                 organization_uuid: organizationUuid,
+                project_uuid: projectUuid,
                 name: data.name,
                 colors: data.colors,
                 dark_colors: data.darkColors || null,
@@ -429,6 +432,7 @@ export class OrganizationModel {
     ): Promise<OrganizationColorPaletteWithIsActive[]> {
         const palettes = await this.database(OrganizationColorPaletteTableName)
             .where('organization_uuid', organizationUuid)
+            .whereNull('project_uuid')
             .select('*');
 
         const [organization] = await this.database(OrganizationTableName)
@@ -446,10 +450,17 @@ export class OrganizationModel {
     async findColorPalette(
         organizationUuid: string,
         colorPaletteUuid: string,
+        // also find this project's brand palette
+        projectUuid?: string,
     ): Promise<OrganizationColorPalette | undefined> {
         const palette = await this.database(OrganizationColorPaletteTableName)
             .where('organization_uuid', organizationUuid)
             .andWhere('color_palette_uuid', colorPaletteUuid)
+            .andWhere((query) => {
+                void query.whereNull('project_uuid');
+                if (projectUuid)
+                    void query.orWhere('project_uuid', projectUuid);
+            })
             .first();
 
         return palette
@@ -465,12 +476,18 @@ export class OrganizationModel {
         const [palette] = await this.database(OrganizationColorPaletteTableName)
             .where('color_palette_uuid', colorPaletteUuid)
             .andWhere('organization_uuid', organizationUuid)
+            .whereNull('project_uuid')
             .update({
                 name: data.name,
                 colors: data.colors,
                 dark_colors: data.darkColors,
             })
             .returning('*');
+        if (!palette) {
+            throw new NotFoundError(
+                `Color palette not found: ${colorPaletteUuid}`,
+            );
+        }
 
         return OrganizationModel.mapDBColorPalette(palette);
     }
@@ -494,8 +511,16 @@ export class OrganizationModel {
             await trx('organization_color_palettes')
                 .where('color_palette_uuid', colorPaletteUuid)
                 .andWhere('organization_uuid', organizationUuid)
+                .whereNull('project_uuid')
                 .delete();
         });
+    }
+
+    // projects using one fall back to the organization palette (FK set null)
+    async deleteProjectColorPalettes(projectUuid: string): Promise<void> {
+        await this.database(OrganizationColorPaletteTableName)
+            .where('project_uuid', projectUuid)
+            .delete();
     }
 
     async setActiveColorPalette(
@@ -507,6 +532,7 @@ export class OrganizationModel {
             const [palette] = await trx('organization_color_palettes')
                 .where('color_palette_uuid', colorPaletteUuid)
                 .andWhere('organization_uuid', organizationUuid)
+                .whereNull('project_uuid')
                 .returning('*');
 
             if (!palette) {

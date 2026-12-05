@@ -466,6 +466,7 @@ export const OAUTH_CASL_CHECKED_ROUTES: readonly string[] = [
     'ProjectController.getProject',
     'ProjectController.getProjectAccessList',
     'ProjectController.getProjectBrand',
+    'ProjectController.getProjectBrandLogo',
     'ProjectController.getProjectColorPalette',
     'ProjectController.getProjectDefaultDesign',
     'ProjectController.getProjectGroupAccesses',

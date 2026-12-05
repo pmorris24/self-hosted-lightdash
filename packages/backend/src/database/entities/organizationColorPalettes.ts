@@ -15,6 +15,8 @@ export const OrganizationColorPaletteTableName = 'organization_color_palettes';
 export type DbOrganizationColorPalette = {
     color_palette_uuid: string;
     organization_uuid: string;
+    // set for a project brand palette, which is hidden from the organization list
+    project_uuid: string | null;
     name: string;
     colors: string[];
     dark_colors: string[] | null;
@@ -24,7 +26,8 @@ export type DbOrganizationColorPalette = {
 export type DbOrganizationColorPaletteIn = Pick<
     DbOrganizationColorPalette,
     'name' | 'colors' | 'organization_uuid' | 'dark_colors'
->;
+> &
+    Partial<Pick<DbOrganizationColorPalette, 'project_uuid'>>;
 
 export type DbOrganizationColorPaletteUpdate = Partial<
     Pick<DbOrganizationColorPalette, 'name' | 'colors' | 'dark_colors'>

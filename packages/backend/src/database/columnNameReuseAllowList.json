@@ -66,5 +66,13 @@
     {
         "column": "projects.brand",
         "reason": "Previous releases read organizations.brand only in a single-table query on organizations (OrganizationBrandModel.findBrand), never joined to projects."
+    },
+    {
+        "column": "organization_color_palettes.project_uuid",
+        "reason": "Previous releases read organization_color_palettes in single-table queries or through aliased joins in the palette resolver that qualify every project_uuid, so no join becomes ambiguous."
+    },
+    {
+        "column": "organization_brand_logo_files.project_uuid",
+        "reason": "Previous releases read organization_brand_logo_files only in single-table queries in OrganizationBrandModel; no existing join can become ambiguous."
     }
 ]

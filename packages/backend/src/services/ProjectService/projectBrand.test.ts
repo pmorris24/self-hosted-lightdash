@@ -39,6 +39,7 @@ const organizationBrandModel = {
 
 const organizationModel = {
     createColorPalette: vi.fn(async () => ({ colorPaletteUuid: 'pal-1' })),
+    deleteProjectColorPalettes: vi.fn(async () => {}),
 };
 const buildService = () =>
     new ProjectService({
@@ -117,9 +118,14 @@ describe('project brand', () => {
                 { name: 'Acme', colors },
             ),
         ).resolves.toEqual({ colorPaletteUuid: 'pal-1' });
+        // a project palette, replacing the previous one, kept out of the org list
+        expect(
+            organizationModel.deleteProjectColorPalettes,
+        ).toHaveBeenCalledWith(projectUuid);
         expect(organizationModel.createColorPalette).toHaveBeenCalledWith(
             organizationUuid,
             { name: 'Acme', colors },
+            projectUuid,
         );
     });
 
@@ -150,6 +156,53 @@ describe('project brand', () => {
         expect(
             organizationBrandModel.deleteUnusedBrandLogoFiles,
         ).toHaveBeenCalledWith(organizationUuid, []);
+        expect(
+            organizationBrandModel.deleteUnusedBrandLogoFiles,
+        ).toHaveBeenCalledWith(organizationUuid, [], projectUuid);
+        expect(
+            organizationModel.deleteProjectColorPalettes,
+        ).toHaveBeenCalledWith(projectUuid);
+    });
+
+    describe('uploaded project logos', () => {
+        const logoUuid = '6f1d0a52-8b0a-4b6a-9a52-3f0a7c1f2d11';
+        const pUuid = '0b5c2a1e-1111-4a2b-9c3d-2e4f6a8b0c1d';
+        const otherProjectUuid = '9a8b7c6d-2222-4e5f-8a9b-0c1d2e3f4a5b';
+        const saveWithLogo = (url: string) => {
+            const account = buildAccount();
+            account.user.ability = new Ability<PossibleAbilities>([
+                { subject: 'Project', action: 'manage' },
+            ]);
+            const logo = { type: 'logo', theme: null, url, format: 'svg' };
+            projectModel.updateBrand.mockResolvedValueOnce({
+                ...brand,
+                logos: [logo],
+            });
+            return buildService().updateProjectBrand(account, pUuid, {
+                ...brand,
+                logos: [logo],
+            });
+        };
+
+        it('keeps the logos the project brand references', async () => {
+            await saveWithLogo(
+                `/api/v1/projects/${pUuid}/brand/logos/${logoUuid}`,
+            );
+            expect(
+                organizationBrandModel.deleteUnusedBrandLogoFiles,
+            ).toHaveBeenCalledWith(organizationUuid, [logoUuid], pUuid);
+            expect(
+                organizationModel.deleteProjectColorPalettes,
+            ).not.toHaveBeenCalled();
+        });
+
+        it("rejects another project's uploaded logo", async () => {
+            await expect(
+                saveWithLogo(
+                    `/api/v1/projects/${otherProjectUuid}/brand/logos/${logoUuid}`,
+                ),
+            ).rejects.toBeInstanceOf(ParameterError);
+        });
     });
 
     it('keeps logo files used by project brands', async () => {

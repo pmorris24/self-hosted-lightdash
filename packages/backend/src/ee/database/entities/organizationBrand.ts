@@ -27,6 +27,8 @@ export const OrganizationBrandLogoFilesTableName =
 export type DbOrganizationBrandLogoFile = {
     logo_file_uuid: string;
     organization_uuid: string;
+    // null for organization logos
+    project_uuid: string | null;
     content_type: string;
     data: Buffer;
     size_bytes: number;
@@ -37,6 +39,7 @@ export type DbOrganizationBrandLogoFile = {
 export type DbOrganizationBrandLogoFileIn = Pick<
     DbOrganizationBrandLogoFile,
     | 'organization_uuid'
+    | 'project_uuid'
     | 'content_type'
     | 'data'
     | 'size_bytes'

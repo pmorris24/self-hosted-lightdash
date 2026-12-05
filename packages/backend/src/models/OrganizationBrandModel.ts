@@ -74,26 +74,35 @@ export class OrganizationBrandModel {
         return row.logo_file_uuid;
     }
 
+    // projectUuid null: an organization logo, never a project one
     async findBrandLogoFile(
         organizationUuid: string,
-        logoFileUuid: string,
+        {
+            logoFileUuid,
+            projectUuid,
+        }: { logoFileUuid: string; projectUuid: string | null },
     ): Promise<
         Pick<DbOrganizationBrandLogoFile, 'content_type' | 'data'> | undefined
     > {
-        return this.database(OrganizationBrandLogoFilesTableName)
+        const query = this.database(OrganizationBrandLogoFilesTableName)
             .where('organization_uuid', organizationUuid)
-            .andWhere('logo_file_uuid', logoFileUuid)
-            .select('content_type', 'data')
-            .first();
+            .andWhere('logo_file_uuid', logoFileUuid);
+        if (projectUuid) void query.andWhere('project_uuid', projectUuid);
+        else void query.whereNull('project_uuid');
+        return query.select('content_type', 'data').first();
     }
 
+    // Deletes only in one scope: the organization's logos, or one project's
     async deleteUnusedBrandLogoFiles(
         organizationUuid: string,
         usedLogoFileUuids: string[],
+        projectUuid?: string,
     ): Promise<number> {
-        return this.database(OrganizationBrandLogoFilesTableName)
+        const query = this.database(OrganizationBrandLogoFilesTableName)
             .where('organization_uuid', organizationUuid)
-            .whereNotIn('logo_file_uuid', usedLogoFileUuids)
-            .delete();
+            .whereNotIn('logo_file_uuid', usedLogoFileUuids);
+        if (projectUuid) void query.andWhere('project_uuid', projectUuid);
+        else void query.whereNull('project_uuid');
+        return query.delete();
     }
 }
