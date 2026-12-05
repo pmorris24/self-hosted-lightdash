@@ -67,6 +67,24 @@ describe('ProjectBrandSettings', () => {
         expect(screen.getByLabelText('Brand color 1')).toHaveValue('#123456');
     });
 
+    it('saves edits to the project brand endpoint', async () => {
+        renderSettings();
+        fireEvent.change(await screen.findByDisplayValue('Exiger'), {
+            target: { value: 'Exiger Demo' },
+        });
+        fireEvent.click(screen.getByRole('button', { name: 'Save changes' }));
+        await waitFor(() =>
+            expect(api).toHaveBeenCalledWith(
+                expect.objectContaining({
+                    url: '/projects/p1/brand',
+                    method: 'PUT',
+                }),
+            ),
+        );
+        const put = api.mock.calls.find(([req]) => req.method === 'PUT')![0];
+        expect(JSON.parse(put.body).name).toBe('Exiger Demo');
+    });
+
     it('clears the project brand with "Use organisation brand"', async () => {
         renderSettings();
         fireEvent.click(

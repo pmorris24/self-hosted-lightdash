@@ -56,6 +56,7 @@ import PreAggregateAudit from '../PreAggregateAudit';
 import PreAggregateMaterializations from '../PreAggregateMaterializations';
 import ProjectUserAccess from '../ProjectAccess';
 import ProjectAppearance from '../ProjectAppearance/ProjectAppearance';
+import { ProjectBrandSettings } from '../ProjectAppearance/ProjectBrandSettings';
 import { UpdateProjectConnection } from '../ProjectConnection';
 import { SampleProjectConnectionNotice } from '../ProjectConnection/SampleProjectConnectionNotice';
 import ProjectParameters from '../ProjectParameters';
@@ -138,6 +139,17 @@ const ProjectSettings: FC<{
         ) ??
             false);
     const isResultsCacheAvailable = health.data?.license?.valid === true;
+    // generating a palette from the brand creates an org palette, so the org
+    // permission applies; an instance palette override disables it
+    const canManageBrandPalette =
+        !health.data?.appearance.overrideColorPalette?.length &&
+        (user.data?.ability?.can('update', 'Organization') ||
+            user.data?.ability?.can(
+                'manage',
+                subject('OrganizationColorPalette', {
+                    organizationUuid: user.data?.organizationUuid,
+                }),
+            )) === true;
     const isDataAppsEnabled = dataAppsFlag?.enabled ?? false;
     const canManageProjectConnections =
         !!project &&
@@ -269,6 +281,21 @@ const ProjectSettings: FC<{
                         }
                     >
                         <ProjectUserAccess projectUuid={projectUuid} />
+                    </ProjectSettingsPage>
+                ),
+            },
+            {
+                path: `/brand`,
+                element: (
+                    <ProjectSettingsPage
+                        title="Brand"
+                        description="Customize this project's name, logo and brand colors."
+                    >
+                        <ProjectBrandSettings
+                            key={projectUuid}
+                            projectUuid={projectUuid}
+                            canManageColorPalette={canManageBrandPalette}
+                        />
                     </ProjectSettingsPage>
                 ),
             },
@@ -645,6 +672,7 @@ const ProjectSettings: FC<{
         canViewContentReviewSettings,
         isAiCopilotEnabledOrTrial,
         canManageOrgAiAgent,
+        canManageBrandPalette,
     ]);
     const routesElements = useRoutes(routes);
 

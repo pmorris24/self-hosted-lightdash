@@ -22,7 +22,6 @@ import MantineIcon from '../common/MantineIcon';
 import { PalettePicker } from '../common/PalettePicker/PalettePicker';
 import { SettingsGridCard } from '../common/Settings/SettingsCard';
 import classes from './ProjectAppearance.module.css';
-import { ProjectBrandSettings } from './ProjectBrandSettings';
 
 type Props = { projectUuid: string };
 
@@ -53,10 +52,6 @@ const ProjectAppearance: FC<Props> = ({ projectUuid }) => {
     return (
         <Stack gap="sm" pos="relative">
             <LoadingOverlay visible={isLoading} />
-            <ProjectBrandSettings
-                projectUuid={projectUuid}
-                canManageColorPalette={canManageOrgPalettes && !overrideActive}
-            />
             <SettingsGridCard>
                 <Stack gap="xs">
                     <Title order={5}>Color palette</Title>

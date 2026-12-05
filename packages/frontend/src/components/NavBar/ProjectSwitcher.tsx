@@ -394,6 +394,7 @@ const swappableProjectRoutes = (
         `/generalSettings/projectManagement/${activeProjectUuid}/settings`,
         `/generalSettings/projectManagement/${activeProjectUuid}/tablesConfiguration`,
         `/generalSettings/projectManagement/${activeProjectUuid}/projectAccess`,
+        `/generalSettings/projectManagement/${activeProjectUuid}/brand`,
         `/generalSettings/projectManagement/${activeProjectUuid}/integrations/dbtCloud`,
         `/generalSettings/projectManagement/${activeProjectUuid}/usageAnalytics`,
         `/generalSettings/projectManagement/${activeProjectUuid}/scheduledDeliveries`,
