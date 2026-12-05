@@ -1,7 +1,9 @@
 import { useEffect, type FC } from 'react';
+import useEmbed from '../../ee/providers/Embed/useEmbed';
 import useIsEmbedded from '../../ee/providers/Embed/useIsEmbedded';
 import { useWhiteLabelBrand } from '../../hooks/organization/useWhiteLabelBrand';
 import { useRouteProjectUuid } from '../../hooks/useRouteProjectUuid';
+import { isIframeEmbedPath } from './documentTitleStore';
 
 const DEFAULT_FAVICON_URL = '/favicon.ico';
 
@@ -19,9 +21,12 @@ const isSameOrigin = (url: string) => {
 export const BrandedFaviconSync: FC = () => {
     const { logoUrl, isResolved } = useWhiteLabelBrand(useRouteProjectUuid());
     const isEmbedded = useIsEmbedded();
+    const { mode } = useEmbed();
+    // SDK embeds share the host's document; iframe embeds sync from inside the embed shell
+    const skip = isEmbedded ? mode === 'sdk' : isIframeEmbedPath();
 
     useEffect(() => {
-        if (isEmbedded || !isResolved) return undefined;
+        if (skip || !isResolved) return undefined;
         const links = Array.from(
             document.querySelectorAll<HTMLLinkElement>('link[rel~="icon"]'),
         );
@@ -58,7 +63,7 @@ export const BrandedFaviconSync: FC = () => {
             );
             if (objectUrl) URL.revokeObjectURL(objectUrl);
         };
-    }, [logoUrl, isResolved, isEmbedded]);
+    }, [logoUrl, isResolved, skip]);
 
     return null;
 };

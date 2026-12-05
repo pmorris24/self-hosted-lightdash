@@ -6,6 +6,7 @@ import {
 } from '@lightdash/common';
 import { KnownBlock } from '@slack/bolt';
 import {
+    applyBrandToSlackBlocks,
     getChartAndDashboardBlocks,
     getChartCsvResultsBlocks,
     getDashboardCsvResultsBlocks,
@@ -741,5 +742,39 @@ describe('SlackMessageBlocks', () => {
                 'Revenue by region',
             );
         });
+    });
+});
+
+describe('applyBrandToSlackBlocks', () => {
+    const blocks = getChartAndDashboardBlocks({
+        title: 'Weekly sales',
+        ctaUrl: 'https://app.example.com/dashboards/1',
+        footerMarkdown: 'This is a scheduled delivery from Acme.',
+    });
+
+    it('labels the button and adds the logo to the footer', () => {
+        const branded = applyBrandToSlackBlocks(blocks, {
+            name: 'Acme',
+            logoUrl: 'https://cdn.example.com/logo.png',
+            accentColor: null,
+        });
+        expect(JSON.stringify(branded)).toContain('Open in Acme');
+        expect(JSON.stringify(branded)).not.toContain('Open in Lightdash');
+        const [footer] = findBlocks(branded, 'context');
+        expect(footer.elements[0]).toEqual({
+            type: 'image',
+            image_url: 'https://cdn.example.com/logo.png',
+            alt_text: 'Acme',
+        });
+    });
+
+    it('skips logos Slack cannot fetch and leaves unbranded blocks alone', () => {
+        const branded = applyBrandToSlackBlocks(blocks, {
+            name: null,
+            logoUrl: '/api/v1/org/brand/logos/uuid',
+            accentColor: null,
+        });
+        expect(branded).toEqual(blocks);
+        expect(applyBrandToSlackBlocks(blocks, null)).toBe(blocks);
     });
 });

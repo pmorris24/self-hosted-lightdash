@@ -447,6 +447,7 @@ import {
 } from './querySources';
 import { type ReleaseHighlightsResult } from './releaseHighlights';
 import { type ApiRenameFieldsResponse, type ApiRenameResponse } from './rename';
+import { type ApiEmbedBrandResponse } from './resolvedBrand';
 import { type MostPopularAndRecentlyUpdated } from './resourceViewItem';
 import { type ResultColumns, type ResultRow } from './results';
 import {
@@ -1929,6 +1930,7 @@ type ApiResults =
     | ApiProjectColorPaletteResponse['results']
     | ApiOrganizationBrandResponse['results']
     | ApiProjectBrandResponse['results']
+    | ApiEmbedBrandResponse['results']
     | ManagedAgentRuntimeInfo
     | ApiManagedAgentRunResponse['results']
     | ApiManagedAgentRunsListResponse['results']

@@ -6,6 +6,7 @@ import {
     ApiCalculateTotalResponse,
     ApiDataAppVizPreviewTokenResponse,
     ApiDataAppVizRenderMetadataResponse,
+    ApiEmbedBrandResponse,
     ApiErrorPayload,
     ApiExecuteAsyncDashboardChartQueryResults,
     ApiExecuteAsyncDashboardSqlChartQueryResults,
@@ -968,6 +969,44 @@ export class EmbedController extends BaseController {
      * Convenience method to access the embedding service without having
      * to specify an interface type.
      */
+    /**
+     * The project brand (organization brand as fallback) for the embed shell:
+     * favicon and title. Uploaded logos come back as data URLs because their
+     * URLs need a session.
+     * @summary Get embed brand
+     */
+    @SuccessResponse('200', 'Success')
+    @Get('/brand')
+    @OperationId('getEmbedBrand')
+    async getEmbedBrand(
+        @Request() req: express.Request,
+        @Path() projectUuid: string,
+    ): Promise<ApiEmbedBrandResponse> {
+        this.setStatus(200);
+        assertEmbeddedAuth(req.account);
+        if (projectUuid !== req.account.embed.projectUuid) {
+            throw new ForbiddenError(
+                'Project mismatch between URL and embed token',
+            );
+        }
+        const brand = await this.services
+            .getBrandResolver()
+            .forProject(projectUuid);
+        if (!brand) {
+            return { status: 'ok', results: null };
+        }
+        const { logoFile, ...resolved } = brand;
+        return {
+            status: 'ok',
+            results: {
+                ...resolved,
+                logoUrl: logoFile
+                    ? `data:${logoFile.contentType};base64,${logoFile.data.toString('base64')}`
+                    : resolved.logoUrl,
+            },
+        };
+    }
+
     protected getEmbedService() {
         return this.services.getEmbedService<EmbedService>();
     }

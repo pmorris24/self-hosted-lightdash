@@ -223,6 +223,7 @@ export * from './types/pivot';
 export * from './types/preAggregate';
 export * from './types/projectBrand';
 export * from './types/projectCompileLogs';
+export * from './types/resolvedBrand';
 export * from './types/projectGroupAccess';
 export * from './types/projectMemberProfile';
 export * from './types/projectMemberRole';

@@ -171,6 +171,59 @@ describe('EmailClient', () => {
             expect(sentMessage).toContain('<strong>world</strong>');
         });
 
+        test('should brand delivery emails with the project brand and inline an uploaded logo', async () => {
+            const client = new EmailClient({
+                lightdashConfig: lightdashConfigWithBasicSMTP,
+            });
+            const logoData = Buffer.from('logo');
+            await client.sendImageNotificationEmail(
+                'recipient@example.com',
+                'subject',
+                'title',
+                'description',
+                undefined,
+                'date',
+                'frequency',
+                'https://example.com/image.png',
+                'https://example.com/chart',
+                'https://example.com/scheduler',
+                true,
+                undefined,
+                undefined,
+                undefined,
+                undefined,
+                null,
+                undefined,
+                false,
+                {
+                    name: 'Acme Analytics',
+                    logoUrl: '/api/v1/org/brand/logos/uuid',
+                    accentColor: '#ff0000',
+                    logoFile: { contentType: 'image/png', data: logoData },
+                },
+            );
+            const sentOptions = vi.mocked(client.transporter!.sendMail).mock
+                .calls[0][0] as unknown as {
+                context: Record<string, unknown>;
+                attachments: { cid?: string; content?: Buffer }[];
+            };
+            expect(sentOptions.context).toEqual(
+                expect.objectContaining({
+                    appName: 'Acme Analytics',
+                    accentColor: '#ff0000',
+                    brandLogo: true,
+                    logoSrc: 'cid:brand-logo',
+                }),
+            );
+            expect(sentOptions.attachments).toContainEqual(
+                expect.objectContaining({
+                    cid: 'brand-logo',
+                    content: logoData,
+                }),
+            );
+            expect(sentOptions).not.toHaveProperty('brand');
+        });
+
         test('should render app delivery failures with a name the template can print', async () => {
             const client = new EmailClient({
                 lightdashConfig: lightdashConfigWithBasicSMTP,

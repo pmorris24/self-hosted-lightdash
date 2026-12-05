@@ -94,6 +94,7 @@ import { traceSpan } from '../../tracing/tracing';
 import { validatePublicHttpUrl } from '../../utils/ssrfProtection';
 import { type AgentDeliveryGuard } from '../AgentPermissionService/agentWorkAuthority';
 import { BaseService } from '../BaseService';
+import type { BrandResolver } from '../BrandResolver/BrandResolver';
 import type { DocumentService } from '../DocumentService/DocumentService';
 import { getOrganizationSettingsInstanceDefaults } from '../OrganizationSettingsService/getInstanceDefaults';
 import type { SpacePermissionService } from '../SpaceService/SpacePermissionService';
@@ -439,6 +440,7 @@ type UnfurlServiceArguments = {
     documentService: DocumentService;
     userModel: UserModel;
     organizationSettingsModel: Pick<OrganizationSettingsModel, 'get'>;
+    brandResolver: Pick<BrandResolver, 'forProject'>;
 };
 
 export class UnfurlService extends BaseService {
@@ -480,6 +482,8 @@ export class UnfurlService extends BaseService {
 
     organizationSettingsModel: Pick<OrganizationSettingsModel, 'get'>;
 
+    private readonly brandResolver: Pick<BrandResolver, 'forProject'>;
+
     private readonly screenshotTimeoutMs: number;
 
     constructor({
@@ -502,6 +506,7 @@ export class UnfurlService extends BaseService {
         documentService,
         userModel,
         organizationSettingsModel,
+        brandResolver,
     }: UnfurlServiceArguments) {
         super();
         this.lightdashConfig = lightdashConfig;
@@ -523,6 +528,7 @@ export class UnfurlService extends BaseService {
         this.documentService = documentService;
         this.userModel = userModel;
         this.organizationSettingsModel = organizationSettingsModel;
+        this.brandResolver = brandResolver;
         this.screenshotTimeoutMs =
             lightdashConfig.headlessBrowser.screenshotTimeoutMs;
     }
@@ -3871,7 +3877,10 @@ export class UnfurlService extends BaseService {
         unfurl: Unfurl,
         client: WebClient,
     ) {
-        const unfurlBlocks = getUnfurlBlocks(originalUrl, unfurl);
+        const brand = unfurl.projectUuid
+            ? await this.brandResolver.forProject(unfurl.projectUuid)
+            : null;
+        const unfurlBlocks = getUnfurlBlocks(originalUrl, unfurl, brand);
         await client.chat
             .unfurl({
                 ts: event.message_ts,

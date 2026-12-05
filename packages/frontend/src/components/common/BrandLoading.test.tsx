@@ -11,6 +11,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { NavBarLogo } from '../NavBar/NavBarLogo';
 import { BrandedFaviconSync } from './BrandedFaviconSync';
 import { BrandedAppNameSync, DocumentTitle } from './DocumentTitle';
+import { setAppName } from './documentTitleStore';
 
 const state = vi.hoisted(() => ({
     health: undefined as
@@ -47,6 +48,9 @@ vi.mock('../../hooks/useProjectBrand', () => ({
 }));
 vi.mock('../../ee/providers/Embed/useIsEmbedded', () => ({
     default: () => state.embedded,
+}));
+vi.mock('../../ee/providers/Embed/useEmbedBrand', () => ({
+    useEmbedBrand: () => ({ data: undefined, isError: false }),
 }));
 vi.mock('../../ee/providers/Embed/useEmbed', () => ({
     default: () => ({ mode: state.embedded ? 'sdk' : 'direct' }),
@@ -330,6 +334,8 @@ describe('brand loading', () => {
 
     it('never writes the app name into an iframe embed title', () => {
         state.healthError = true;
+        // A fresh iframe load: no app name from an earlier page in this module
+        setAppName(null);
         window.history.pushState({}, '', '/embed/project-uuid');
         try {
             render(<AppBrand />);

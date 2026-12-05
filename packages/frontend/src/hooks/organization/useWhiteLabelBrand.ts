@@ -1,10 +1,12 @@
 import { pickBrandLogo } from '@lightdash/common';
+import { useEmbedBrand } from '../../ee/providers/Embed/useEmbedBrand';
 import useIsEmbedded from '../../ee/providers/Embed/useIsEmbedded';
 import useApp from '../../providers/App/useApp';
 import { useProjectBrand } from '../useProjectBrand';
 import { useOrganizationBrand } from './useOrganizationBrand';
 
-// Inside a project its brand wins, then the organization brand when signed in, then the instance brand
+// Inside a project its brand wins, then the organization brand when signed in, then the instance brand.
+// Embeds read the project brand (org fallback) with the embed token instead.
 export const useWhiteLabelBrand = (
     projectUuid?: string,
 ): {
@@ -43,6 +45,16 @@ export const useWhiteLabelBrand = (
     const instanceBrand = isEmbedded
         ? null
         : (health.data?.instanceBrand ?? null);
+    const embedBrand = useEmbedBrand();
+
+    if (isEmbedded) {
+        return {
+            logoUrl: embedBrand.data?.logoUrl ?? null,
+            name: embedBrand.data?.name ?? null,
+            isResolved: embedBrand.isError || embedBrand.data !== undefined,
+            isInstanceBrandResolved: true,
+        };
+    }
 
     return {
         logoUrl:

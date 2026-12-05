@@ -3,11 +3,30 @@ import { cleanup, render } from '@testing-library/react';
 import { type PropsWithChildren } from 'react';
 import { MemoryRouter } from 'react-router';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { getAppName } from '../../../components/common/documentTitleStore';
 import EmbeddedApp from './EmbeddedApp';
 
-const embed = vi.hoisted(() => ({ backgroundColor: null as string | null }));
+const embed = vi.hoisted(() => ({
+    backgroundColor: null as string | null,
+    mode: 'direct' as const,
+}));
+const brand = vi.hoisted(() => ({
+    logoUrl: null as string | null,
+    name: null as string | null,
+}));
 
 vi.mock('../../providers/Embed/useEmbed', () => ({ default: () => embed }));
+vi.mock('../../providers/Embed/useIsEmbedded', () => ({ default: () => true }));
+vi.mock('../../../hooks/useRouteProjectUuid', () => ({
+    useRouteProjectUuid: () => undefined,
+}));
+vi.mock('../../../hooks/organization/useWhiteLabelBrand', () => ({
+    useWhiteLabelBrand: () => ({
+        ...brand,
+        isResolved: true,
+        isInstanceBrandResolved: true,
+    }),
+}));
 vi.mock('../../providers/Embed/EmbedProvider', () => ({
     default: ({ children }: PropsWithChildren) => children,
 }));
@@ -70,5 +89,37 @@ describe('iframe background lifecycle', () => {
                 '--ld-embed-header-surface-color',
             ),
         ).toBe('');
+    });
+});
+
+describe('iframe embed brand', () => {
+    afterEach(() => {
+        cleanup();
+        brand.logoUrl = null;
+        brand.name = null;
+        document.head.innerHTML = '';
+    });
+
+    it('shows the project brand favicon and tab name', () => {
+        const favicon = document.createElement('link');
+        favicon.rel = 'icon';
+        favicon.href = '/favicon.ico';
+        document.head.appendChild(favicon);
+        brand.logoUrl = 'data:image/png;base64,bG9nbw==';
+        brand.name = 'Acme Analytics';
+
+        const { unmount } = render(<EmbeddedApp />, { wrapper: MemoryRouter });
+
+        expect(favicon).toHaveAttribute('href', brand.logoUrl);
+        expect(getAppName()).toBe('Acme Analytics');
+
+        unmount();
+        expect(favicon).toHaveAttribute('href', '/favicon.ico');
+    });
+
+    it('never falls back to the Lightdash name without a brand', () => {
+        render(<EmbeddedApp />, { wrapper: MemoryRouter });
+
+        expect(getAppName()).toBeNull();
     });
 });

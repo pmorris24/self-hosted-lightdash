@@ -185,6 +185,7 @@ import { GoogleChatClient } from '../clients/GoogleChat/GoogleChatClient';
 import { MicrosoftTeamsClient } from '../clients/MicrosoftTeams/MicrosoftTeamsClient';
 import { SlackClient } from '../clients/Slack/SlackClient';
 import {
+    applyBrandToSlackBlocks,
     getChartAndDashboardBlocks,
     getChartCsvResultsBlocks,
     getChartThresholdAlertBlocks,
@@ -217,6 +218,7 @@ import {
     type DownloadAsyncQueryResultsArgs,
     type PollingOptions,
 } from '../services/AsyncQueryService/types';
+import type { BrandResolver } from '../services/BrandResolver/BrandResolver';
 import type { CatalogService } from '../services/CatalogService/CatalogService';
 import type {
     ComposerChartRunContext,
@@ -329,6 +331,7 @@ export type SchedulerTaskArguments = {
     featureFlagModel: FeatureFlagModel;
     organizationSettingsModel: OrganizationSettingsModel;
     emailWhitelabelService: EmailWhitelabelService;
+    brandResolver: BrandResolver;
     mobileAppLinkModel: MobileAppLinkModel;
     warehouseConnectCodeModel: WarehouseConnectCodeModel;
     mobileSignInCodeModel: MobileSignInCodeModel;
@@ -660,6 +663,8 @@ export default class SchedulerTask {
 
     protected readonly emailWhitelabelService: EmailWhitelabelService;
 
+    protected readonly brandResolver: BrandResolver;
+
     protected readonly mobileAppLinkModel: MobileAppLinkModel;
 
     protected readonly warehouseConnectCodeModel: WarehouseConnectCodeModel;
@@ -709,6 +714,7 @@ export default class SchedulerTask {
         this.featureFlagModel = args.featureFlagModel;
         this.organizationSettingsModel = args.organizationSettingsModel;
         this.emailWhitelabelService = args.emailWhitelabelService;
+        this.brandResolver = args.brandResolver;
         this.mobileAppLinkModel = args.mobileAppLinkModel;
         this.warehouseConnectCodeModel = args.warehouseConnectCodeModel;
         this.mobileSignInCodeModel = args.mobileSignInCodeModel;
@@ -2606,6 +2612,10 @@ export default class SchedulerTask {
                     schedulerUuid,
                 );
 
+            const brand = await this.brandResolver.forProject(
+                notification.projectUuid,
+            );
+            const appName = brand?.name || 'Lightdash';
             const showExpirationWarning = format !== SchedulerFormat.IMAGE;
             const slackExpirationDays = Math.ceil(slackExpiration / 86400);
             const schedulerFooter = includeLinks
@@ -2625,7 +2635,7 @@ export default class SchedulerTask {
                 footerMarkdown: `This is a ${schedulerFooter} ${getHumanReadableCronExpression(
                     cron,
                     timezone || defaultSchedulerTimezone,
-                )} from Lightdash.\n${
+                )} from ${appName}.\n${
                     showExpirationWarning
                         ? `Delivered files expire after *${slackExpirationDays}* days.`
                         : ''
@@ -2662,7 +2672,7 @@ export default class SchedulerTask {
 
                     const blocks = getChartThresholdAlertBlocks({
                         ...getBlocksArgs,
-                        footerMarkdown: `This is a ${thresholdFooter} sent by Lightdash. ${expiration}`,
+                        footerMarkdown: `This is a ${thresholdFooter} sent by ${appName}. ${expiration}`,
                         image: slackImage,
                         thresholds,
                         includeLinks,
@@ -2671,7 +2681,7 @@ export default class SchedulerTask {
                         organizationUuid,
                         text: name,
                         channel,
-                        blocks,
+                        blocks: applyBrandToSlackBlocks(blocks, brand),
                     });
                 } else {
                     throw new Error('Not implemented');
@@ -2700,7 +2710,7 @@ export default class SchedulerTask {
                     organizationUuid,
                     text: name,
                     channel,
-                    blocks,
+                    blocks: applyBrandToSlackBlocks(blocks, brand),
                 });
 
                 if (pdfFile && message.ts) {
@@ -2755,7 +2765,7 @@ export default class SchedulerTask {
                     organizationUuid,
                     text: name,
                     channel,
-                    blocks,
+                    blocks: applyBrandToSlackBlocks(blocks, brand),
                 });
 
                 // Post PDF file as a separate message
@@ -2809,7 +2819,7 @@ export default class SchedulerTask {
                     organizationUuid,
                     text: name,
                     channel,
-                    blocks,
+                    blocks: applyBrandToSlackBlocks(blocks, brand),
                 });
                 const csvOptions = SchedulerTask.getCsvOptions(scheduler);
                 if (
@@ -4435,6 +4445,9 @@ export default class SchedulerTask {
                 await this.emailWhitelabelService.resolveSenderIdentity(
                     notification.organizationUuid,
                 );
+            const brand = await this.brandResolver.forProject(
+                notification.projectUuid,
+            );
 
             if (thresholds !== undefined && thresholds.length > 0) {
                 // We assume the threshold is possitive , so we don't need to get results here
@@ -4480,6 +4493,8 @@ export default class SchedulerTask {
                     imageBuffer,
                     senderIdentity,
                     plainText,
+                    false,
+                    brand,
                 );
             } else if (
                 format === SchedulerFormat.IMAGE ||
@@ -4516,6 +4531,7 @@ export default class SchedulerTask {
                     senderIdentity,
                     plainText,
                     !!appUuid && format === SchedulerFormat.IMAGE,
+                    brand,
                 );
             } else if (savedChartUuid) {
                 if (csvUrl === undefined) {
@@ -4542,6 +4558,7 @@ export default class SchedulerTask {
                     format,
                     senderIdentity,
                     plainText,
+                    brand,
                 );
             } else if (dashboardUuid || appUuid) {
                 if (csvUrls === undefined) {
@@ -4572,6 +4589,7 @@ export default class SchedulerTask {
                     senderIdentity,
                     !!appUuid,
                     plainText,
+                    brand,
                 );
             } else {
                 throw new Error('Not implemented');

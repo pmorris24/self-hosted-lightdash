@@ -16,6 +16,12 @@ import { EMBED_KEY } from '../../providers/Embed/types';
 import useEmbed from '../../providers/Embed/useEmbed';
 import EmbeddedApp from './EmbeddedApp';
 
+vi.mock('../../../components/common/BrandedFaviconSync', () => ({
+    BrandedFaviconSync: () => null,
+}));
+vi.mock('../../../components/common/DocumentTitle', () => ({
+    BrandedAppNameSync: () => null,
+}));
 vi.mock('../../../hooks/user/useAccount', () => ({
     useAccount: () => ({ isLoading: false }),
 }));
