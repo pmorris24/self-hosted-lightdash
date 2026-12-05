@@ -51,7 +51,11 @@ The project then falls back to the organization brand.
 
 ## API
 
-All routes need a signed-in user or a personal access token.
+All routes need a signed-in user or a personal access token, except the
+logo image routes: `GET /api/v1/org/brand/logos/{logoUuid}` and
+`GET /api/v1/projects/{projectUuid}/brand/logos/{logoUuid}` are public, so
+emails, Slack and embeds can load uploaded logos. They return 404 without a
+licence or for a logo of another scope.
 
 | Method | Route | Permission | Purpose |
 |---|---|---|---|

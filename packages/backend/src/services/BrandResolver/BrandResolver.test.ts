@@ -50,10 +50,12 @@ const setup = ({
     project = null,
     organization,
     licensed = true,
+    siteUrl = 'http://localhost:3000',
 }: {
     project?: ProjectBrand | null;
     organization?: OrganizationBrand;
     licensed?: boolean;
+    siteUrl?: string;
 }) => {
     const organizationBrandModel = {
         findBrand: vi.fn(async () => organization),
@@ -63,6 +65,7 @@ const setup = ({
         })),
     };
     const resolver = new BrandResolver({
+        lightdashConfig: { siteUrl },
         projectModel: {
             getSummary: vi.fn(
                 async () =>
@@ -111,6 +114,31 @@ describe('BrandResolver.forProject', () => {
             organizationUuid,
             { logoFileUuid, projectUuid: null },
         );
+    });
+
+    it('serves an uploaded logo by absolute URL without bytes on an https site', async () => {
+        const { resolver } = setup({
+            organization: organizationBrand,
+            siteUrl: 'https://analytics.example.com/',
+        });
+        await expect(resolver.forProject(projectUuid)).resolves.toEqual({
+            name: 'Org Co',
+            logoUrl: `https://analytics.example.com/api/v1/org/brand/logos/${logoFileUuid}`,
+            accentColor: '#00ff00',
+            logoFile: null,
+        });
+    });
+
+    it('drops an uploaded logo whose file is gone', async () => {
+        const { resolver, organizationBrandModel } = setup({
+            organization: organizationBrand,
+            siteUrl: 'https://analytics.example.com',
+        });
+        organizationBrandModel.findBrandLogoFile.mockResolvedValueOnce(
+            undefined as never,
+        );
+        const resolved = await resolver.forProject(projectUuid);
+        expect(resolved?.logoUrl).toBeNull();
     });
 
     it('loads a project-scoped uploaded logo within its project', async () => {

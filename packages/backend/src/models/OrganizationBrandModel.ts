@@ -74,9 +74,9 @@ export class OrganizationBrandModel {
         return row.logo_file_uuid;
     }
 
-    // projectUuid null: an organization logo, never a project one
+    // projectUuid null: an organization logo, never a project one; organizationUuid null: any organization (public read)
     async findBrandLogoFile(
-        organizationUuid: string,
+        organizationUuid: string | null,
         {
             logoFileUuid,
             projectUuid,
@@ -84,9 +84,12 @@ export class OrganizationBrandModel {
     ): Promise<
         Pick<DbOrganizationBrandLogoFile, 'content_type' | 'data'> | undefined
     > {
-        const query = this.database(OrganizationBrandLogoFilesTableName)
-            .where('organization_uuid', organizationUuid)
-            .andWhere('logo_file_uuid', logoFileUuid);
+        const query = this.database(OrganizationBrandLogoFilesTableName).where(
+            'logo_file_uuid',
+            logoFileUuid,
+        );
+        if (organizationUuid)
+            void query.andWhere('organization_uuid', organizationUuid);
         if (projectUuid) void query.andWhere('project_uuid', projectUuid);
         else void query.whereNull('project_uuid');
         return query.select('content_type', 'data').first();

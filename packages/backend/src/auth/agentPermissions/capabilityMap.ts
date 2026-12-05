@@ -1327,9 +1327,6 @@ export const REST_OPERATION_CAPABILITIES = {
     'OrganizationBrandController.getOrganizationBrand': [
         AgentCapability.ReadDiscover,
     ],
-    'OrganizationBrandController.getOrganizationBrandLogo': [
-        AgentCapability.ReadDiscover,
-    ],
     'OrganizationController.getOrganizationMemberByEmail': [
         AgentCapability.ReadDiscover,
     ],
@@ -1720,7 +1717,6 @@ export const REST_OPERATION_CAPABILITIES = {
     'ProjectController.getProject': [AgentCapability.ReadDiscover],
     'ProjectController.getProjectAccessList': [AgentCapability.ReadDiscover],
     'ProjectController.getProjectBrand': [AgentCapability.ReadDiscover],
-    'ProjectController.getProjectBrandLogo': [AgentCapability.ReadDiscover],
     'ProjectController.getProjectColorPalette': [AgentCapability.ReadDiscover],
     'ProjectController.getProjectDefaultDesign': [AgentCapability.ReadDiscover],
     'ProjectController.getProjectGroupAccesses': [AgentCapability.ReadDiscover],

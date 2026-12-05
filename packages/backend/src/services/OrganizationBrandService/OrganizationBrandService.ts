@@ -409,13 +409,12 @@ export class OrganizationBrandService extends BaseService {
     private async assertProjectAbility(
         account: Account,
         projectUuid: string,
-        action: 'manage' | 'view' = 'manage',
     ): Promise<string> {
         const { organizationUuid } =
             await this.dependencies.projectModel.getSummary(projectUuid);
         if (
             this.createAuditedAbility(account).cannot(
-                action,
+                'manage',
                 subject('Project', { organizationUuid, projectUuid }),
             )
         ) {
@@ -507,43 +506,30 @@ export class OrganizationBrandService extends BaseService {
         return (brand ? pickBrandLogo(brand.logos)?.url : null) ?? fallback;
     }
 
+    // Public (no account): logos are not secret and must load in emails and Slack
     async getBrandLogo(
-        account: Account,
         logoFileUuid: string,
     ): Promise<{ contentType: string; data: Buffer }> {
-        assertIsAccountWithOrg(account);
-        return this.findBrandLogo(account.organization.organizationUuid, {
-            logoFileUuid,
-            projectUuid: null,
-        });
+        return this.findBrandLogo({ logoFileUuid, projectUuid: null });
     }
 
     async getProjectBrandLogo(
-        account: Account,
         projectUuid: string,
         logoFileUuid: string,
     ): Promise<{ contentType: string; data: Buffer }> {
-        const organizationUuid = await this.assertProjectAbility(
-            account,
-            projectUuid,
-            'view',
-        );
-        return this.findBrandLogo(organizationUuid, {
-            logoFileUuid,
-            projectUuid,
-        });
+        return this.findBrandLogo({ logoFileUuid, projectUuid });
     }
 
-    private async findBrandLogo(
-        organizationUuid: string,
-        scope: { logoFileUuid: string; projectUuid: string | null },
-    ): Promise<{ contentType: string; data: Buffer }> {
+    private async findBrandLogo(scope: {
+        logoFileUuid: string;
+        projectUuid: string | null;
+    }): Promise<{ contentType: string; data: Buffer }> {
         if (!this.hasBrandLogoStorage()) {
             throw new NotFoundError('Brand logo not found');
         }
         const logoFile =
             await this.dependencies.organizationBrandModel.findBrandLogoFile(
-                organizationUuid,
+                null,
                 scope,
             );
         if (!logoFile) {

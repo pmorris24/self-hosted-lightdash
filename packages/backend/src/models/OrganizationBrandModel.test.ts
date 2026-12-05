@@ -33,6 +33,18 @@ describe('OrganizationBrandModel logo scope', () => {
         expect(tracker.history.select[0].bindings).toContain('project-1');
     });
 
+    it('reads a logo from any organization for public serving', async () => {
+        tracker.on.select('organization_brand_logo_files').response([]);
+        await model.findBrandLogoFile(null, {
+            logoFileUuid: 'logo-1',
+            projectUuid: 'project-1',
+        });
+        expect(tracker.history.select[0].sql).not.toContain(
+            'organization_uuid',
+        );
+        expect(tracker.history.select[0].bindings).toContain('logo-1');
+    });
+
     it('cleans up unused logos in one scope', async () => {
         tracker.on.delete('organization_brand_logo_files').response(0);
         await model.deleteUnusedBrandLogoFiles('org-1', ['keep']);

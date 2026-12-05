@@ -103,67 +103,57 @@ describe('brand logos', () => {
         );
     });
 
-    it('reads uploaded logos for an organization member with no other permissions', async () => {
-        const account = buildAccount();
-        account.user.ability = new Ability<PossibleAbilities>([]);
+    describe('public logo read', () => {
+        const logoUuid = '6f1d0a52-8b0a-4b6a-9a52-3f0a7c1f2d11';
         const logoFile = {
             content_type: 'image/png',
             data: Buffer.from('logo'),
         };
-        organizationBrandModel.findBrandLogoFile.mockResolvedValueOnce(
-            logoFile,
-        );
-        const logoUuid = '6f1d0a52-8b0a-4b6a-9a52-3f0a7c1f2d11';
-        expect(
-            await buildLicensedService().getBrandLogo(account, logoUuid),
-        ).toEqual({ contentType: logoFile.content_type, data: logoFile.data });
-        // org scope only: a project logo is never served from the org route
-        expect(organizationBrandModel.findBrandLogoFile).toHaveBeenCalledWith(
-            account.organization.organizationUuid,
-            { logoFileUuid: logoUuid, projectUuid: null },
-        );
-    });
 
-    describe('project logo read', () => {
-        const logoUuid = '6f1d0a52-8b0a-4b6a-9a52-3f0a7c1f2d11';
-        const readAs = (projectUuid: string) => {
-            const account = buildAccount();
-            account.user.ability = new Ability<PossibleAbilities>([
-                {
-                    action: 'view',
-                    subject: 'Project',
-                    conditions: { projectUuid: 'p1' },
-                },
-            ]);
-            return buildLicensedService().getProjectBrandLogo(
-                account,
-                projectUuid,
-                logoUuid,
+        it('serves an organization logo without an account, org scope only', async () => {
+            organizationBrandModel.findBrandLogoFile.mockResolvedValueOnce(
+                logoFile,
             );
-        };
-
-        it('serves a logo of a project the user can view, scoped to that project', async () => {
-            organizationBrandModel.findBrandLogoFile.mockResolvedValueOnce({
-                content_type: 'image/png',
-                data: Buffer.from('logo'),
-            });
-            await expect(readAs('p1')).resolves.toEqual({
+            await expect(
+                buildLicensedService().getBrandLogo(logoUuid),
+            ).resolves.toEqual({
                 contentType: 'image/png',
-                data: Buffer.from('logo'),
+                data: logoFile.data,
+            });
+            // a project logo is never served from the org route
+            expect(
+                organizationBrandModel.findBrandLogoFile,
+            ).toHaveBeenCalledWith(null, {
+                logoFileUuid: logoUuid,
+                projectUuid: null,
+            });
+        });
+
+        it('serves a project logo only from its project route', async () => {
+            organizationBrandModel.findBrandLogoFile.mockResolvedValueOnce(
+                logoFile,
+            );
+            await expect(
+                buildLicensedService().getProjectBrandLogo('p1', logoUuid),
+            ).resolves.toEqual({
+                contentType: 'image/png',
+                data: logoFile.data,
             });
             expect(
                 organizationBrandModel.findBrandLogoFile,
-            ).toHaveBeenCalledWith('test-org-uuid', {
+            ).toHaveBeenCalledWith(null, {
                 logoFileUuid: logoUuid,
                 projectUuid: 'p1',
             });
         });
 
-        it('forbids users who cannot view the project', async () => {
-            await expect(readAs('p2')).rejects.toBeInstanceOf(ForbiddenError);
-            expect(
-                organizationBrandModel.findBrandLogoFile,
-            ).not.toHaveBeenCalled();
+        it('reports unknown or other-scope logos as missing', async () => {
+            organizationBrandModel.findBrandLogoFile.mockResolvedValueOnce(
+                undefined,
+            );
+            await expect(
+                buildLicensedService().getProjectBrandLogo('p2', logoUuid),
+            ).rejects.toBeInstanceOf(NotFoundError);
         });
     });
 
@@ -407,7 +397,6 @@ describe('brand logos', () => {
     it('reports uploaded logos as missing when unlicensed', async () => {
         await expect(
             organizationService.getBrandLogo(
-                buildAdminAccount(),
                 '6f1d0a52-8b0a-4b6a-9a52-3f0a7c1f2d11',
             ),
         ).rejects.toBeInstanceOf(NotFoundError);

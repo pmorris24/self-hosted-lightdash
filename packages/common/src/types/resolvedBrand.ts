@@ -11,7 +11,7 @@ import {
 export type ResolvedBrand = {
     name: string | null;
     /**
-     * https URL, an uploaded logo path (needs auth), or a data URL (embeds)
+     * https URL (uploaded logos are absolute on https sites), or an uploaded logo path
      */
     logoUrl: string | null;
     /**

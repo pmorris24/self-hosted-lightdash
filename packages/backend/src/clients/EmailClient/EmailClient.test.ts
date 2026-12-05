@@ -224,6 +224,51 @@ describe('EmailClient', () => {
             expect(sentOptions).not.toHaveProperty('brand');
         });
 
+        test('should link an uploaded logo by URL when the site is https', async () => {
+            const client = new EmailClient({
+                lightdashConfig: lightdashConfigWithBasicSMTP,
+            });
+            const logoUrl =
+                'https://analytics.example.com/api/v1/org/brand/logos/uuid';
+            await client.sendImageNotificationEmail(
+                'recipient@example.com',
+                'subject',
+                'title',
+                'description',
+                undefined,
+                'date',
+                'frequency',
+                'https://example.com/image.png',
+                'https://example.com/chart',
+                'https://example.com/scheduler',
+                true,
+                undefined,
+                undefined,
+                undefined,
+                undefined,
+                null,
+                undefined,
+                false,
+                {
+                    name: 'Acme Analytics',
+                    logoUrl,
+                    accentColor: null,
+                    logoFile: null,
+                },
+            );
+            const sentOptions = vi.mocked(client.transporter!.sendMail).mock
+                .calls[0][0] as unknown as {
+                context: Record<string, unknown>;
+                attachments: { cid?: string }[];
+            };
+            expect(sentOptions.context).toEqual(
+                expect.objectContaining({ brandLogo: true, logoSrc: logoUrl }),
+            );
+            expect(sentOptions.attachments).not.toContainEqual(
+                expect.objectContaining({ cid: 'brand-logo' }),
+            );
+        });
+
         test('should render app delivery failures with a name the template can print', async () => {
             const client = new EmailClient({
                 lightdashConfig: lightdashConfigWithBasicSMTP,

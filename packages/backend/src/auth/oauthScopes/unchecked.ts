@@ -52,7 +52,6 @@ export const OAUTH_UNCHECKED_OPERATIONS = {
     'OrganizationController.getOrganization': 'read',
     'OrgLiveIntegrationsController.getEnabledLiveIntegrations': 'read',
     'OrganizationBrandController.getOrganizationBrand': 'read',
-    'OrganizationBrandController.getOrganizationBrandLogo': 'read',
     'OrganizationController.createOrganization': 'write',
     'OrganizationController.getProjects': 'read',
     'OrganizationController.getUserSchedulersSummary': 'read',

@@ -768,6 +768,20 @@ describe('applyBrandToSlackBlocks', () => {
         });
     });
 
+    it('shows an uploaded logo served from an https site', () => {
+        const logoUrl =
+            'https://analytics.example.com/api/v1/projects/p1/brand/logos/uuid';
+        const branded = applyBrandToSlackBlocks(blocks, {
+            name: 'Acme',
+            logoUrl,
+            accentColor: null,
+        });
+        const [footer] = findBlocks(branded, 'context');
+        expect(footer.elements[0]).toEqual(
+            expect.objectContaining({ type: 'image', image_url: logoUrl }),
+        );
+    });
+
     it('skips logos Slack cannot fetch and leaves unbranded blocks alone', () => {
         const branded = applyBrandToSlackBlocks(blocks, {
             name: null,

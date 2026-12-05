@@ -3,6 +3,7 @@ import {
     resolveBrand,
     type ResolvedBrand,
 } from '@lightdash/common';
+import type { LightdashConfig } from '../../config/parseConfig';
 import type { OrganizationBrandModel } from '../../models/OrganizationBrandModel';
 import type { ProjectModel } from '../../models/ProjectModel/ProjectModel';
 import { BaseService } from '../BaseService';
@@ -15,11 +16,12 @@ import {
 export type BrandLogoFile = { contentType: string; data: Buffer };
 
 export type ResolvedBrandWithLogoFile = ResolvedBrand & {
-    // Bytes of an uploaded logo: its URL needs a session, so emails inline it and embeds get a data URL
+    // Bytes of an uploaded logo, only when siteUrl is not https: mail clients and Slack can't fetch it, so emails inline it
     logoFile: BrandLogoFile | null;
 };
 
 type BrandResolverArguments = {
+    lightdashConfig: Pick<LightdashConfig, 'siteUrl'>;
     projectModel: Pick<ProjectModel, 'getSummary' | 'findBrand'>;
     organizationBrandModel: Pick<
         OrganizationBrandModel,
@@ -53,10 +55,11 @@ export class BrandResolver extends BaseService {
             const brand = resolveBrand(projectBrand, organizationBrand ?? null);
             if (!brand) return null;
             // Uploaded logos are scoped: org logos live under /org/brand, project logos under /projects/{uuid}/brand
-            const projectMatch = brand.logoUrl?.match(
+            const logoPath = brand.logoUrl ?? '';
+            const projectMatch = logoPath.match(
                 PROJECT_BRAND_LOGO_FILE_URL_PATTERN,
             );
-            const orgMatch = brand.logoUrl?.match(BRAND_LOGO_FILE_URL_PATTERN);
+            const orgMatch = logoPath.match(BRAND_LOGO_FILE_URL_PATTERN);
             let scope:
                 | { logoFileUuid: string; projectUuid: string | null }
                 | undefined;
@@ -67,22 +70,28 @@ export class BrandResolver extends BaseService {
                 };
             else if (orgMatch)
                 scope = { logoFileUuid: orgMatch[1], projectUuid: null };
-            const logoFileUuid = scope?.logoFileUuid;
-            const logoFile = scope
-                ? await this.dependencies.organizationBrandModel.findBrandLogoFile(
-                      organizationUuid,
-                      scope,
-                  )
-                : undefined;
+            if (!scope) return { ...brand, logoFile: null };
+            const logoFile =
+                await this.dependencies.organizationBrandModel.findBrandLogoFile(
+                    organizationUuid,
+                    scope,
+                );
+            if (!logoFile) return { ...brand, logoUrl: null, logoFile: null };
+            // Uploaded logos are public, so an https site serves them to emails, Slack and embeds by URL
+            const { siteUrl } = this.dependencies.lightdashConfig;
+            if (siteUrl.startsWith('https://')) {
+                return {
+                    ...brand,
+                    logoUrl: `${siteUrl.replace(/\/$/, '')}${logoPath}`,
+                    logoFile: null,
+                };
+            }
             return {
                 ...brand,
-                logoUrl: logoFileUuid && !logoFile ? null : brand.logoUrl,
-                logoFile: logoFile
-                    ? {
-                          contentType: logoFile.content_type,
-                          data: logoFile.data,
-                      }
-                    : null,
+                logoFile: {
+                    contentType: logoFile.content_type,
+                    data: logoFile.data,
+                },
             };
         } catch (error) {
             // A missing brand must never block a delivery or an embed

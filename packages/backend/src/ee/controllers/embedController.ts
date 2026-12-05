@@ -995,16 +995,9 @@ export class EmbedController extends BaseController {
         if (!brand) {
             return { status: 'ok', results: null };
         }
+        // Uploaded logo URLs are public, so the embed loads them directly
         const { logoFile, ...resolved } = brand;
-        return {
-            status: 'ok',
-            results: {
-                ...resolved,
-                logoUrl: logoFile
-                    ? `data:${logoFile.contentType};base64,${logoFile.data.toString('base64')}`
-                    : resolved.logoUrl,
-            },
-        };
+        return { status: 'ok', results: resolved };
     }
 
     protected getEmbedService() {

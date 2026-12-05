@@ -2457,6 +2457,7 @@ export class ServiceRepository
             'brandResolver',
             () =>
                 new BrandResolver({
+                    lightdashConfig: this.context.lightdashConfig,
                     projectModel: this.models.getProjectModel(),
                     organizationBrandModel:
                         this.models.getOrganizationBrandModel(),

@@ -34,6 +34,30 @@ import {
 } from './authentication';
 import { BaseController } from './baseController';
 
+// Uploaded logos never change under a uuid, so the uuid is the ETag
+export const sendBrandLogo = (
+    req: express.Request,
+    logoUuid: string,
+    { contentType, data }: { contentType: string; data: Buffer },
+): void => {
+    const { res } = req as express.Request & { res: express.Response };
+    res.status(200);
+    res.setHeader('Cache-Control', 'public, max-age=86400');
+    res.setHeader('ETag', `"${logoUuid}"`);
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.setHeader(
+        'Content-Security-Policy',
+        "default-src 'none'; style-src 'unsafe-inline'; sandbox",
+    );
+    if (req.fresh) {
+        res.status(304).end();
+        return;
+    }
+    res.setHeader('Content-Type', contentType);
+    res.setHeader('Content-Length', String(data.length));
+    res.end(data);
+};
+
 @Route('/api/v1/org')
 @Response<ApiErrorPayload>('default', 'Error')
 @Tags('Organizations')
@@ -216,18 +240,12 @@ export class OrganizationBrandController extends BaseController {
     }
 
     /**
-     * Get an uploaded organization brand logo image.
+     * Get an uploaded organization brand logo image. Public: brand logos are
+     * shown in every email and Slack message, which carry no session.
      * @summary Get organization brand logo
      * @param req express request
      * @param logoUuid the uuid of the uploaded logo
      */
-    @Middlewares([
-        allowApiKeyAuthentication,
-        isAuthenticated,
-        requireOAuthScopeOperation(
-            'OrganizationBrandController.getOrganizationBrandLogo',
-        ),
-    ])
     @SuccessResponse('200', 'Success')
     @Get('/brand/logos/{logoUuid}')
     @OperationId('GetOrganizationBrandLogo')
@@ -235,20 +253,9 @@ export class OrganizationBrandController extends BaseController {
         @Request() req: express.Request,
         @Path() logoUuid: UUID,
     ): Promise<void> {
-        assertRegisteredAccount(req.account);
-        const { contentType, data } = await this.services
+        const logo = await this.services
             .getOrganizationBrandService()
-            .getBrandLogo(req.account, logoUuid);
-        const { res } = req as express.Request & { res: express.Response };
-        res.status(200);
-        res.setHeader('Content-Type', contentType);
-        res.setHeader('Content-Length', String(data.length));
-        res.setHeader('Cache-Control', 'private, max-age=31536000, immutable');
-        res.setHeader('X-Content-Type-Options', 'nosniff');
-        res.setHeader(
-            'Content-Security-Policy',
-            "default-src 'none'; style-src 'unsafe-inline'; sandbox",
-        );
-        res.end(data);
+            .getBrandLogo(logoUuid);
+        sendBrandLogo(req, logoUuid, logo);
     }
 }

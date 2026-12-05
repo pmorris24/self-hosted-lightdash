@@ -370,7 +370,7 @@ export default class EmailClient {
         }
 
         const { brand, ...mailOptions } = options;
-        // Uploaded logos need a session, so they always travel inline
+        // Uploaded logos come as absolute https URLs, or inline bytes when the site is not https
         const httpsLogoUrl = brand?.logoUrl?.startsWith('https://')
             ? brand.logoUrl
             : null;

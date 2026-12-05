@@ -811,7 +811,7 @@ export const applyBrandToSlackBlocks = (
     const buttonText = brand.name
         ? truncateText(`Open in ${brand.name}`, SLACK_LIMITS.BUTTON_TEXT)
         : OPEN_IN_LIGHTDASH;
-    // Slack fetches images itself, so only public https logos can show
+    // Slack fetches images itself: external and uploaded logos show when their URL is absolute https
     const logoUrl = brand.logoUrl?.startsWith('https://')
         ? safeUrl(brand.logoUrl)
         : undefined;

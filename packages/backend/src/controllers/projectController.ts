@@ -157,6 +157,7 @@ import {
     unauthorisedWhileImpersonating,
 } from './authentication';
 import { BaseController } from './baseController';
+import { sendBrandLogo } from './organizationBrandController';
 
 const isPositiveIntegerString = (value: string): boolean => /^\d+$/.test(value);
 
@@ -1388,10 +1389,10 @@ Migrate to the v2 async query flow: [Execute SQL query](https://docs.lightdash.c
 
     /**
      * Get an uploaded project brand logo image. Serves only logos uploaded to
-     * this project.
+     * this project. Public: brand logos are shown in every email and Slack
+     * message, which carry no session.
      * @summary Get project brand logo
      */
-    @Middlewares([allowApiKeyAuthentication, isAuthenticated])
     @SuccessResponse('200', 'Success')
     @Get('{projectUuid}/brand/logos/{logoUuid}')
     @OperationId('getProjectBrandLogo')
@@ -1400,21 +1401,10 @@ Migrate to the v2 async query flow: [Execute SQL query](https://docs.lightdash.c
         @Path() logoUuid: UUID,
         @Request() req: express.Request,
     ): Promise<void> {
-        assertRegisteredAccount(req.account);
-        const { contentType, data } = await this.services
+        const logo = await this.services
             .getOrganizationBrandService()
-            .getProjectBrandLogo(req.account, projectUuid, logoUuid);
-        const { res } = req as express.Request & { res: express.Response };
-        res.status(200);
-        res.setHeader('Content-Type', contentType);
-        res.setHeader('Content-Length', String(data.length));
-        res.setHeader('Cache-Control', 'private, max-age=31536000, immutable');
-        res.setHeader('X-Content-Type-Options', 'nosniff');
-        res.setHeader(
-            'Content-Security-Policy',
-            "default-src 'none'; style-src 'unsafe-inline'; sandbox",
-        );
-        res.end(data);
+            .getProjectBrandLogo(projectUuid, logoUuid);
+        sendBrandLogo(req, logoUuid, logo);
     }
 
     /**
