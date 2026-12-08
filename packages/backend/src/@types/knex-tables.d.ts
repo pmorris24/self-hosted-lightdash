@@ -274,6 +274,12 @@ import {
     MobileSignInCodesTableName,
 } from '../database/entities/mobileSignInCodes';
 import {
+    NotificationPreferencesTable,
+    NotificationPreferencesTableName,
+} from '../database/entities/notificationPreferences';
+import {
+    NotificationMessagesTable,
+    NotificationMessagesTableName,
     NotificationsTable,
     NotificationsTableName,
 } from '../database/entities/notifications';
@@ -644,12 +650,6 @@ import {
     AiAgentDocumentTableName,
 } from '../ee/database/entities/aiAgentDocument';
 import {
-    AiAgentMemoryTable,
-    AiAgentMemoryTableName,
-    AiAgentThreadDistillTable,
-    AiAgentThreadDistillTableName,
-} from '../ee/database/entities/aiAgentMemory';
-import {
     AiAgentReviewClassifierRunTable,
     AiAgentReviewClassifierRunTableName,
     AiAgentReviewItemTable,
@@ -773,6 +773,14 @@ import {
     HomepageRecommendedActionSkipsTable,
     HomepageRecommendedActionSkipsTableName,
 } from '../ee/database/entities/homepageRecommendedActionSkips';
+import {
+    LiveSourceModelChangesTable,
+    LiveSourceModelChangesTableName,
+} from '../ee/database/entities/liveSourceModelChanges';
+import {
+    LiveSourceRefreshesTable,
+    LiveSourceRefreshesTableName,
+} from '../ee/database/entities/liveSourceRefreshes';
 import {
     ManagedAgentActionsTable,
     ManagedAgentActionsTableName,
@@ -1028,6 +1036,8 @@ declare module 'knex/types/tables' {
         [ProjectModelRevisionsTableName]: ProjectModelRevisionsTable;
         [ProjectModelDraftChangesTableName]: ProjectModelDraftChangesTable;
         [SemanticStudioWorkspacesTableName]: SemanticStudioWorkspacesTable;
+        [LiveSourceModelChangesTableName]: LiveSourceModelChangesTable;
+        [LiveSourceRefreshesTableName]: LiveSourceRefreshesTable;
         [SemanticStudioBranchCompilesTableName]: SemanticStudioBranchCompilesTable;
         [ProjectModelDraftImpactsTableName]: ProjectModelDraftImpactsTable;
         [AiAgentTableName]: AiAgentTable;
@@ -1038,8 +1048,6 @@ declare module 'knex/types/tables' {
         [AiAgentSkillTableName]: AiAgentSkillTable;
         [AiAgentSkillVersionTableName]: AiAgentSkillVersionTable;
         [AiAgentSkillAccessTableName]: AiAgentSkillAccessTable;
-        [AiAgentMemoryTableName]: AiAgentMemoryTable;
-        [AiAgentThreadDistillTableName]: AiAgentThreadDistillTable;
         [AiAgentReviewClassifierRunTableName]: AiAgentReviewClassifierRunTable;
         [AiAgentTurnSignalTableName]: AiAgentTurnSignalTable;
         [AiAgentReviewItemTableName]: AiAgentReviewItemTable;
@@ -1067,6 +1075,8 @@ declare module 'knex/types/tables' {
         [AiPageToolResultTableName]: AiPageToolResultTable;
         [DashboardTabsTableName]: DashboardTabsTable;
         [NotificationsTableName]: NotificationsTable;
+        [NotificationMessagesTableName]: NotificationMessagesTable;
+        [NotificationPreferencesTableName]: NotificationPreferencesTable;
         [AiReviewNotificationLogTableName]: AiReviewNotificationLogTable;
         [AiReviewNotificationSettingsTableName]: AiReviewNotificationSettingsTable;
         [AiReviewJiraDestinationTableName]: AiReviewJiraDestinationTable;

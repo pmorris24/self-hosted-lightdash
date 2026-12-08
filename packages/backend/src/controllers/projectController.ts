@@ -158,16 +158,9 @@ import {
 } from './authentication';
 import { BaseController } from './baseController';
 import { sendBrandLogo } from './organizationBrandController';
+import { rejectNullBoolean } from './rejectNullBoolean';
 
 const isPositiveIntegerString = (value: string): boolean => /^\d+$/.test(value);
-
-// Body coercion turns a null boolean into false, so reject it before validation runs
-const rejectNullCacheEnabled: express.RequestHandler = (req, _res, next) => {
-    if (req.body?.cacheEnabled === null) {
-        throw new ParameterError('cacheEnabled must be true or false');
-    }
-    next();
-};
 
 @Route('/api/v1/projects')
 @Response<ApiErrorPayload>('default', 'Error')
@@ -360,6 +353,7 @@ export class ProjectController extends BaseController {
     /**
      * Get access list for a project. This is a list of users that have been explictly granted access to the project.
      * There may be other users that have access to the project via their organization membership.
+     * Emails are only returned to users who can manage the project; for everyone else `email` is an empty string.
      * @summary List project access
      */
     @Middlewares([allowApiKeyAuthentication, isAuthenticated])
@@ -1854,7 +1848,7 @@ Migrate to the v2 async query flow: [Execute SQL query](https://docs.lightdash.c
         allowApiKeyAuthentication,
         isAuthenticated,
         unauthorisedInDemo,
-        rejectNullCacheEnabled,
+        rejectNullBoolean('cacheEnabled'),
     ])
     @SuccessResponse('200', 'Updated')
     @Patch('{projectUuid}/results-cache-config')

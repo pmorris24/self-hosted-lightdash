@@ -47,6 +47,12 @@ export enum FeatureFlags {
     UserImpersonation = 'user-impersonation',
 
     /**
+     * Blocks self-serve sign-up (no invite) with a personal email domain.
+     * Off by default; instance scope (no user exists yet); no handler.
+     */
+    BlockPersonalEmailSignup = 'block-personal-email-signup',
+
+    /**
      * Keep visited dashboard tabs mounted in the DOM (hidden) for instant
      * re-switching. Enabled by default; disabled per-org for orgs where
      * large dashboards spiked browser memory to 3 GB+ from accumulated
@@ -286,10 +292,10 @@ export enum FeatureFlags {
      */
     LeftNavigation = 'left-navigation',
     /**
-     * Org-scoped, on until turned off: Hydra, the live integration with
-     * seeded data, can be added, queried and synced.
+     * Org-scoped, off by default: DuckDB queries over other queries' results
+     * (Composer and merges) start as soon as those finish and read local copies.
      */
-    LiveSourceHydra = 'live-source-hydra',
+    FastDuckdbReferences = 'fast-duckdb-references',
 }
 
 export type FeatureFlag = {

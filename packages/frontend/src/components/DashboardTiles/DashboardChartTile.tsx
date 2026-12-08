@@ -35,6 +35,7 @@ import {
     type SavedChart,
     type Series,
     type Explore,
+    fromLiveResultNoticesMetadata,
 } from '@lightdash/common';
 import {
     Box,
@@ -114,9 +115,9 @@ const getDashboardTileErrorMessage = (
 
 import { AskAiAgentButton } from '../../ee/features/aiCopilot/components/AskAiAgentMenuItem/AskAiAgentButton';
 import { AskAiAgentMenuItem } from '../../ee/features/aiCopilot/components/AskAiAgentMenuItem/AskAiAgentMenuItem';
-import useIsEmbedded from '../../ee/providers/Embed/useIsEmbedded';
 import EmbedCodeModal from '../../ee/features/embed/EmbedCode/EmbedCodeModal';
 import { useCanShowEmbedCode } from '../../ee/features/embed/EmbedCode/useCanShowEmbedCode';
+import useIsEmbedded from '../../ee/providers/Embed/useIsEmbedded';
 import { useUiStrings } from '../../ee/providers/Embed/useUiStrings';
 import { DashboardTileComments } from '../../features/comments';
 import {
@@ -138,7 +139,7 @@ import {
 import { openDemoBookCallPrompt } from '../../features/demoMode/openDemoBookCallPrompt';
 import { useIsDemoMode } from '../../features/demoMode/useIsDemoMode';
 import { ExportToGoogleSheet } from '../../features/export';
-import { LiveResultNoticesOnTile } from '../../features/externalConnections/liveSources/LiveResultNotices';
+import { LiveResultNoticesOnTile } from '../../features/liveSources/LiveResultNotices';
 import {
     applyDashboardFiltersToMergedChart,
     getExploreFromHereUrl,
@@ -1374,7 +1375,9 @@ const DashboardChartTileMain: FC<DashboardChartTileMainProps> = memo(
                                 <DateZoomNotAppliedOnTile />
                             ) : null}
                             <LiveResultNoticesOnTile
-                                notices={metadata?.liveResultNotices}
+                                notices={fromLiveResultNoticesMetadata(
+                                    metadata,
+                                )}
                             />
                         </>
                     }

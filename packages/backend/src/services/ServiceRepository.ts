@@ -1,4 +1,9 @@
-import { BulkActionable, MissingConfigError } from '@lightdash/common';
+import {
+    BulkActionable,
+    MissingConfigError,
+    NotificationCategory,
+    NotificationChannelId,
+} from '@lightdash/common';
 import { Knex } from 'knex';
 import { LightdashAnalytics } from '../analytics/LightdashAnalytics';
 import { AgentConnectionGrantResourceResolver } from '../auth/agentConnectionGrants/AgentConnectionGrantResourceResolver';
@@ -38,6 +43,7 @@ import { AiServiceAccountService } from './AiServiceAccountService/AiServiceAcco
 import { AnalyticsService } from './AnalyticsService/AnalyticsService';
 import { AsyncQueryService } from './AsyncQueryService/AsyncQueryService';
 import { ComposeEngineClient } from './AsyncQueryService/ComposeEngineClient';
+import { QueryCompletionNotifier } from './AsyncQueryService/QueryCompletionNotifier';
 import { AwsWebIdentityService } from './AwsWebIdentityService';
 import { BaseService } from './BaseService';
 import { BigqueryWorkloadIdentityService } from './BigqueryWorkloadIdentityService';
@@ -46,6 +52,7 @@ import { CatalogService } from './CatalogService/CatalogService';
 import { CiService } from './CiService/CiService';
 import { CoderService } from './CoderService/CoderService';
 import { CommentService } from './CommentService/CommentService';
+import { createCommentNotificationLoader } from './CommentService/createCommentNotificationLoader';
 import { ComposerChartService } from './ComposerChartService/ComposerChartService';
 import { ContentAsCodeWritebackService } from './ContentAsCodeWritebackService/ContentAsCodeWritebackService';
 import { ContentService } from './ContentService/ContentService';
@@ -78,7 +85,9 @@ import { LinearAppService } from './LinearAppService/LinearAppService';
 import { MetricsExplorerService } from './MetricsExplorerService/MetricsExplorerService';
 import { MobileAppService } from './MobileAppService/MobileAppService';
 import { MobileSignInService } from './MobileSignInService/MobileSignInService';
+import { EmailChannel } from './NotificationsService/channels/EmailChannel';
 import { NotificationsService } from './NotificationsService/NotificationsService';
+import { createDashboardTileLoader } from './NotificationsService/subjects/createDashboardTileLoader';
 import { ManagedSignInService } from './OAuthService/managedSignIn/ManagedSignInService';
 import { OAuthService } from './OAuthService/OAuthService';
 import { OrganizationAccessService } from './OrganizationAccessService/OrganizationAccessService';
@@ -112,8 +121,8 @@ import { RenameService } from './RenameService/RenameService';
 import { RolesService } from './RolesService/RolesService';
 import { SavedChartService } from './SavedChartsService/SavedChartService';
 import { SavedSqlService } from './SavedSqlService/SavedSqlService';
+import { notifySchedulerFailure } from './SchedulerService/SchedulerNotifications';
 import { SchedulerService } from './SchedulerService/SchedulerService';
-import { notifySheetsFailure } from './SchedulerService/SheetsFailureNotifications';
 import { SearchService } from './SearchService/SearchService';
 import { ShareService } from './ShareService/ShareService';
 import { SlackIntegrationService } from './SlackIntegrationService/SlackIntegrationService';
@@ -221,6 +230,7 @@ interface ServiceManifest {
     spotlightService: SpotlightService;
     lightdashAnalyticsService: LightdashAnalyticsService;
     asyncQueryService: AsyncQueryService;
+    queryCompletionNotifier: QueryCompletionNotifier;
     querySourceService: QuerySourceService;
     renameService: RenameService;
     projectParametersService: ProjectParametersService;
@@ -234,7 +244,6 @@ interface ServiceManifest {
     analyticsProjectService: unknown;
     aiWritebackService: unknown;
     aiDeepResearchService: unknown;
-    aiAgentMemoryService: unknown;
     homepageRecommendedActionSkipsService: unknown;
     semanticStudioService: unknown;
     semanticStudioCheckoutService: unknown;
@@ -273,7 +282,9 @@ interface ServiceManifest {
     cacheService: unknown;
     serviceAccountService: unknown;
     externalConnectionService: unknown;
+    liveSourceService: unknown;
     externalConnectionCoderService: unknown;
+    liveSourceCoderService: unknown;
     instanceConfigurationService: unknown;
     managedAgentService: unknown;
     mobilePushNotificationService: unknown;
@@ -499,6 +510,7 @@ export class ServiceRepository
                     dashboardModel: this.models.getDashboardModel(),
                     commentModel: this.models.getCommentModel(),
                     notificationsModel: this.models.getNotificationsModel(),
+                    notificationsService: this.getNotificationService(),
                     userModel: this.models.getUserModel(),
                     spacePermissionService: this.getSpacePermissionService(),
                 }),
@@ -781,6 +793,32 @@ export class ServiceRepository
             () =>
                 new NotificationsService({
                     notificationsModel: this.models.getNotificationsModel(),
+                    notificationPreferencesModel:
+                        this.models.getNotificationPreferencesModel(),
+                    userModel: this.models.getUserModel(),
+                    schedulerClient: this.clients.getSchedulerClient(),
+                    loaders: {
+                        subjects: {
+                            dashboardTile: createDashboardTileLoader({
+                                dashboardModel: this.models.getDashboardModel(),
+                                spacePermissionService:
+                                    this.getSpacePermissionService(),
+                            }),
+                        },
+                        categories: {
+                            [NotificationCategory.COMMENTS]:
+                                createCommentNotificationLoader({
+                                    commentModel: this.models.getCommentModel(),
+                                    userModel: this.models.getUserModel(),
+                                }),
+                        },
+                    },
+                    channels: {
+                        [NotificationChannelId.EMAIL]: new EmailChannel({
+                            emailClient: this.clients.getEmailClient(),
+                            siteUrl: this.context.lightdashConfig.siteUrl,
+                        }),
+                    },
                 }),
         );
     }
@@ -1398,6 +1436,18 @@ export class ServiceRepository
         return this.composeEngineClient;
     }
 
+    public getQueryCompletionNotifier(): QueryCompletionNotifier {
+        return this.getService(
+            'queryCompletionNotifier',
+            () =>
+                new QueryCompletionNotifier(
+                    this.context.lightdashConfig.natsWorker.enabled
+                        ? this.clients.getNatsClient()
+                        : undefined,
+                ),
+        );
+    }
+
     public getAsyncQueryService(): AsyncQueryService {
         return this.getService(
             'asyncQueryService',
@@ -1448,6 +1498,7 @@ export class ServiceRepository
                         this.models.getWarehouseConnectionIdentityModel(),
                     emailModel: this.models.getEmailModel(),
                     schedulerClient: this.clients.getSchedulerClient(),
+                    queryCompletionNotifier: this.getQueryCompletionNotifier(),
                     natsClient: this.clients.getNatsClient(),
                     downloadFileModel: this.models.getDownloadFileModel(),
                     fileStorageClient: this.clients.getFileStorageClient(),
@@ -1555,8 +1606,8 @@ export class ServiceRepository
             'schedulerService',
             () =>
                 new SchedulerService({
-                    sendSheetsNotice: (notice, channel) =>
-                        notifySheetsFailure(
+                    sendSchedulerNotice: (notice, channel) =>
+                        notifySchedulerFailure(
                             {
                                 notificationsModel:
                                     this.models.getNotificationsModel(),
@@ -2234,12 +2285,6 @@ export class ServiceRepository
         return this.getService('aiDeepResearchService');
     }
 
-    public getAiAgentMemoryService<
-        AiAgentMemoryServiceImplT,
-    >(): AiAgentMemoryServiceImplT {
-        return this.getService('aiAgentMemoryService');
-    }
-
     public getWritebackPreviewService<
         WritebackPreviewServiceImplT,
     >(): WritebackPreviewServiceImplT {
@@ -2570,10 +2615,22 @@ export class ServiceRepository
         return this.getService('externalConnectionService');
     }
 
+    public getLiveSourceService<
+        LiveSourceServiceImplT,
+    >(): LiveSourceServiceImplT {
+        return this.getService('liveSourceService');
+    }
+
     public getExternalConnectionCoderService<
         ExternalConnectionCoderServiceImplT,
     >(): ExternalConnectionCoderServiceImplT {
         return this.getService('externalConnectionCoderService');
+    }
+
+    public getLiveSourceCoderService<
+        LiveSourceCoderServiceImplT,
+    >(): LiveSourceCoderServiceImplT {
+        return this.getService('liveSourceCoderService');
     }
 
     public getInstanceConfigurationService<

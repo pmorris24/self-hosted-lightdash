@@ -107,6 +107,8 @@ import {
     KnexPaginateArgs,
     KnexPaginatedData,
     LightdashError,
+    limitEmbedActor,
+    LiveExploreSwitchedOffError,
     MAX_RESULTS_CACHE_INVALIDATION_EXPLORES,
     MAX_RESULTS_CACHE_TTL_SECONDS,
     MergeQuery,
@@ -137,11 +139,14 @@ import {
     ResultsExpiredError,
     S3Error,
     SchedulerFormat,
+    SortField,
     SqlChart,
     SupportedDbtAdapter,
     TimeFrames,
+    toLiveResultNoticesMetadata,
     TrialExpiredError,
     UnexpectedServerError,
+    unmarkBraces,
     UserAccessControls,
     WarehouseClient,
     WarehouseConnectionError,
@@ -346,6 +351,7 @@ import {
     applyLimitToSqlQuery,
     hasBlockingTotalFilters,
     replaceUserAttributesAsStrings,
+    withValuesMarkedAsData,
 } from '../../utils/QueryBuilder/utils';
 import {
     assertQueryConnectionBinding,
@@ -417,14 +423,26 @@ import type {
     LiveQueryCall,
     MeteredLiveSource,
 } from '../QuerySourceService/live/calls';
-import {
-    assertLiveResultComplete,
-    compileLiveMetricQuery,
-    toLiveResult,
-} from '../QuerySourceService/live/explores/build';
 import { toLiveQueryError } from '../QuerySourceService/live/explores/definition';
+import {
+    getMetricQueryReads,
+    governLiveQuery,
+} from '../QuerySourceService/live/governance';
 import { getLiveLimits } from '../QuerySourceService/live/integration';
-import { getTruncatedNotice } from '../QuerySourceService/live/query/notices';
+import {
+    runLivePipeline,
+    toNarrowedRowLimitError,
+} from '../QuerySourceService/live/pipeline/pipeline';
+import {
+    getSingleLiveFetch,
+    planLiveQuery,
+    readEveryLiveRow,
+} from '../QuerySourceService/live/pipeline/plan';
+import { runLiveSqlLocalStep } from '../QuerySourceService/live/pipeline/sqlQuery';
+import {
+    getLiveSqlNotices,
+    getTruncatedNotice,
+} from '../QuerySourceService/live/query/notices';
 import {
     getLiveQueryFailure,
     getLiveQueryOutcome,
@@ -440,6 +458,15 @@ import {
     runLiveRequest,
     type LiveQueryResult,
 } from '../QuerySourceService/live/query/run';
+import {
+    compileLiveSql,
+    compileLiveSqlRows,
+    describeLiveSql,
+    getLiveSqlTables,
+    LIVE_SQL_SCHEMA,
+    type LiveSqlChart,
+    type LiveSqlRun,
+} from '../QuerySourceService/live/sqlRunner';
 import type { QuerySourceService } from '../QuerySourceService/QuerySourceService';
 import type { LiveSourceResolver } from '../QuerySourceService/sources/ApiQuerySource';
 import {
@@ -462,6 +489,9 @@ import {
     applyUserAccessControlOverrides,
     exploreHasFilteredAttribute,
     getFilteredExplore,
+    persistUserAccessControlOverrides,
+    restoreUserAccessControlOverrides,
+    type UserAccessControlOverrides,
 } from '../UserAttributesService/UserAttributeUtils';
 import { trustedAgentQueryTags } from '../WarehouseClientFactory/agentQueryTags';
 import {
@@ -488,6 +518,7 @@ import {
     type ComposerQueryStage,
     type ComposerStageTimedCallback,
 } from './composerQueryStage';
+import { stageComposerResults } from './ComposerResultStaging';
 import {
     createDashboardFieldResolver,
     resolveDashboardDateFilters,
@@ -549,6 +580,7 @@ import {
     PythonSandboxRunner,
     type PythonSandboxInput,
 } from './python/PythonSandboxRunner';
+import { type QueryCompletionNotifier } from './QueryCompletionNotifier';
 import {
     assertAgentQueryWithinEstimateLimit,
     QueryEstimateCache,
@@ -746,6 +778,7 @@ type AsyncQueryServiceArguments = ProjectServiceArguments & {
     persistentDownloadFileService: PersistentDownloadFileService;
     organizationAccessService: OrganizationAccessService;
     composeEngineClient: ComposeEngineClient;
+    queryCompletionNotifier: QueryCompletionNotifier;
     /** Lazy: the query source registry is built over this service. */
     getQuerySourceService: () => QuerySourceService;
     preAggregateStrategy?: PreAggregateStrategy;
@@ -802,13 +835,28 @@ type ExecuteAsyncQueryArgs = Pick<
     organizationUuid?: string;
     // A live field value search's rows, matched to the search on our side
     liveFieldValuesMatch?: LiveFieldValuesMatch | null;
+    // SQL on a live table: what runs over the live query's rows
+    liveSql?: LiveSqlRun;
 };
 
-/** Turns a live query's rows into the rows and columns a result stores. */
-type ApiResultShaper = (result: LiveQueryResult) => {
+type ApiShapedResult = {
     rows: Record<string, unknown>[];
     columns: ResultColumns;
+    /** A pivoted SQL chart's pivot, stored as the warehouse path stores it. */
+    pivot?: {
+        valuesColumns: Record<string, PivotValuesColumn>;
+        totalColumnCount: number | undefined;
+        originalColumns: ResultColumns;
+    };
 };
+
+/**
+ * Turns a live query's rows into the rows and columns a result stores; it
+ * can make the calls that depend on them, such as a joined table's fetch.
+ */
+type ApiResultShaper = (
+    result: LiveQueryResult,
+) => ApiShapedResult | Promise<ApiShapedResult>;
 
 type PreparedAsyncQueryArgs = Omit<
     ExecuteAsyncQueryArgs,
@@ -984,6 +1032,8 @@ export class AsyncQueryService extends ProjectService {
 
     private readonly composeEngineClient: ComposeEngineClient;
 
+    private readonly queryCompletionNotifier: QueryCompletionNotifier;
+
     private pythonSandboxRunner: PythonSandboxRunner | undefined;
 
     private readonly getQuerySourceService: () => QuerySourceService;
@@ -1017,6 +1067,7 @@ export class AsyncQueryService extends ProjectService {
         this.persistentDownloadFileService = args.persistentDownloadFileService;
         this.organizationAccessService = args.organizationAccessService;
         this.composeEngineClient = args.composeEngineClient;
+        this.queryCompletionNotifier = args.queryCompletionNotifier;
         this.getQuerySourceService = args.getQuerySourceService;
         this.getDocumentService = args.getDocumentService;
         this.getUnfurlService = args.getUnfurlService;
@@ -1145,7 +1196,7 @@ export class AsyncQueryService extends ProjectService {
             const warehouseClient =
                 this.composeEngineClient.createExecutionWarehouseClient({
                     storage: 'externalSources',
-                    scope: objectScope,
+                    scope: [objectScope],
                 });
             await this.runAsyncWarehouseQuery({
                 ...warehouseArgs,
@@ -2060,6 +2111,7 @@ export class AsyncQueryService extends ProjectService {
         aiAccessOnly = false,
         reader: QueryResultReader = buildResultReader(account),
         exportResults = false,
+        accessControlOverrides: UserAccessControlOverrides = {},
     ): Promise<void> {
         await this.assertCanReadStoredResultsForQueries(
             account,
@@ -2071,6 +2123,7 @@ export class AsyncQueryService extends ProjectService {
             aiAccessOnly,
             false,
             exportResults,
+            accessControlOverrides,
         );
     }
 
@@ -2084,12 +2137,16 @@ export class AsyncQueryService extends ProjectService {
         aiAccessOnly = false,
         accountAlreadyRefreshed = false,
         exportResults = false,
+        accessControlOverrides: UserAccessControlOverrides = {},
     ): Promise<void> {
         let projectPromise: ReturnType<
             typeof this.projectModel.getSummary
         > | null = null;
         const getProject = () =>
             (projectPromise ??= this.projectModel.getSummary(projectUuid));
+        const { embedActorAccess } = account.user;
+        const keepEmbedLimit = (user: SessionUser): SessionUser =>
+            embedActorAccess ? limitEmbedActor(user, embedActorAccess) : user;
         let currentAccount: Promise<Account> | null = null;
         const getCurrentAccount = (): Promise<Account> =>
             (currentAccount ??= (async (): Promise<Account> => {
@@ -2136,16 +2193,18 @@ export class AsyncQueryService extends ProjectService {
                             project.organizationUuid,
                         );
                     const fresh = fromServiceAccount(
-                        { ...user, serviceAccount },
+                        { ...keepEmbedLimit(user), serviceAccount },
                         '',
                     );
                     return { ...fresh, authentication: account.authentication };
                 }
                 if (!account.isRegisteredUser()) return account;
                 assertRegisteredAccount(account);
-                const user = await this.userModel.findSessionUserAndOrgByUuid(
-                    account.user.id,
-                    project.organizationUuid,
+                const user = keepEmbedLimit(
+                    await this.userModel.findSessionUserAndOrgByUuid(
+                        account.user.id,
+                        project.organizationUuid,
+                    ),
                 );
                 return {
                     ...account,
@@ -2159,8 +2218,11 @@ export class AsyncQueryService extends ProjectService {
             })());
         let controlsPromise: Promise<UserAccessControls> | null = null;
         const getControls = () =>
-            (controlsPromise ??= getCurrentAccount().then((fresh) =>
-                this.getUserAttributes({ account: fresh }),
+            (controlsPromise ??= getCurrentAccount().then(async (fresh) =>
+                applyUserAccessControlOverrides(
+                    await this.getUserAttributes({ account: fresh }),
+                    accessControlOverrides,
+                ),
             ));
         const checkedContent = new Set<string>();
         const unfilteredExplorePromises = new Map<
@@ -2852,8 +2914,14 @@ export class AsyncQueryService extends ProjectService {
         aiAccessOnly = false,
         reader,
         maxPageSize = this.lightdashConfig.query.maxPageSize,
+        userAttributeOverrides,
+        intrinsicUserAttributeOverrides,
     }: GetAsyncQueryResultsArgs): Promise<ApiGetAsyncQueryResults> {
         assertIsAccountWithOrg(account);
+        const accessControlOverrides = {
+            userAttributeOverrides,
+            intrinsicUserAttributeOverrides,
+        };
 
         const [project, queryHistory] = await Promise.all([
             this.projectModel.getSummary(projectUuid),
@@ -2903,6 +2971,8 @@ export class AsyncQueryService extends ProjectService {
             queryHistory,
             aiAccessOnly,
             resultReader,
+            false,
+            accessControlOverrides,
         );
 
         const {
@@ -2933,6 +3003,8 @@ export class AsyncQueryService extends ProjectService {
                     queryHistory,
                     aiAccessOnly,
                     resultReader,
+                    false,
+                    accessControlOverrides,
                 );
             return {
                 status,
@@ -3116,9 +3188,7 @@ export class AsyncQueryService extends ProjectService {
                               queryHistory.preAggregateFallbackReason,
                       }
                     : null,
-                ...(queryHistory.liveResultNotices
-                    ? { liveResultNotices: queryHistory.liveResultNotices }
-                    : {}),
+                ...toLiveResultNoticesMetadata(queryHistory.liveResultNotices),
             },
             status,
             pivotDetails:
@@ -4744,6 +4814,70 @@ export class AsyncQueryService extends ProjectService {
         };
     }
 
+    /**
+     * Shapes a saved SQL chart's rows from a live table as the warehouse path
+     * shapes them, pivot included: the wrapping SQL already grouped and
+     * ranked them in DuckDB, so this hands them over as one batch.
+     */
+    private static async shapeLiveSqlChartRows(
+        chart: LiveSqlChart,
+        {
+            rows,
+            columns,
+        }: { rows: Record<string, unknown>[]; columns: ResultColumns },
+    ): Promise<ApiShapedResult> {
+        const written: Record<string, unknown>[] = [];
+        const batch: Pick<WarehouseClient, 'executeAsyncQuery'> = {
+            executeAsyncQuery: async (_args, callback) => {
+                await callback?.(
+                    rows,
+                    Object.fromEntries(
+                        Object.values(columns).map(({ reference, type }) => [
+                            reference,
+                            { type },
+                        ]),
+                    ),
+                );
+                return {
+                    queryId: null,
+                    queryMetadata: null,
+                    totalRows: rows.length,
+                    durationMs: 0,
+                    phaseTimings: {},
+                };
+            },
+        };
+        const { columns: shapedColumns, pivotDetails } =
+            await AsyncQueryService.runQueryAndTransformRows({
+                warehouseClient: batch as WarehouseClient,
+                query: '',
+                queryTags: { query_context: QueryExecutionContext.SQL_CHART },
+                write: (shapedRows) => {
+                    written.push(...shapedRows);
+                },
+                pivotConfiguration: chart.pivotConfiguration,
+                itemsMap: chart.itemsMap,
+                usedParameters: chart.usedParameters,
+                displayTimezone: null,
+                recoverStalledQuery: false,
+            });
+        return {
+            rows: written,
+            columns: shapedColumns,
+            ...(pivotDetails
+                ? {
+                      pivot: {
+                          valuesColumns: Object.fromEntries(
+                              pivotDetails.valuesColumns.entries(),
+                          ),
+                          totalColumnCount: pivotDetails.totalColumnCount,
+                          originalColumns: chart.originalColumns,
+                      },
+                  }
+                : {}),
+        };
+    }
+
     private async resolveAsyncQueryExecutionPlan({
         projectUuid,
         warehouseQuery,
@@ -6157,6 +6291,7 @@ export class AsyncQueryService extends ProjectService {
                     },
                     queryHistoryAccount,
                 );
+                this.queryCompletionNotifier.notify(queryUuid);
                 this.analytics.track({
                     ...analyticsIdentity,
                     event: 'query.completed',
@@ -8388,6 +8523,7 @@ export class AsyncQueryService extends ProjectService {
             dashboardFilters,
             totalConfiguration,
             authority = REQUEST_AUTHORITY,
+            liveSql,
         }: ExecuteAsyncMetricQueryArgs,
         organizationUuid: string,
         sourceQueryHistory?: QueryHistory,
@@ -8690,6 +8826,7 @@ export class AsyncQueryService extends ProjectService {
                 routingTarget: routingDecision.target,
                 composerChartSource: getComposerChartSource(authority),
                 identityEnabled,
+                ...(liveSql ? { liveSql } : {}),
                 ...(routingDecision.target === 'pre_aggregate' && {
                     preAggregationRoute: routingDecision.route,
                 }),
@@ -11671,6 +11808,89 @@ export class AsyncQueryService extends ProjectService {
             }
         }
 
+        // Combine default parameter values with request parameters first
+        const combinedParameters = await this.combineParameters(
+            projectUuid,
+            undefined,
+            parameters,
+        );
+
+        // `FROM live.<table>` on a live source runs as that source's live query, not on the warehouse
+        const liveExploreName =
+            authority.kind === 'request'
+                ? await this.findLiveSqlExploreName(projectUuid, sql)
+                : null;
+        if (liveExploreName) {
+            // A chart's pivot runs as a saved SQL chart's does
+            if (pivotConfiguration) {
+                const { appliedDashboardFilters: _, ...liveResult } =
+                    await this.executeLiveSqlChartQuery({
+                        account,
+                        projectUuid,
+                        organizationUuid,
+                        exploreName: liveExploreName,
+                        sql,
+                        pivotConfiguration,
+                        context,
+                        querySurface,
+                        invalidateCache,
+                        limit,
+                        parameters: combinedParameters,
+                        userAttributeOverrides,
+                        intrinsicUserAttributeOverrides,
+                    });
+                return liveResult;
+            }
+            const { resolvedSql, parameterReferences } =
+                await this.resolveLiveSqlReferences({
+                    account,
+                    sql,
+                    parameters: combinedParameters,
+                    userAttributeOverrides,
+                    intrinsicUserAttributeOverrides,
+                });
+            const { metricQuery, ...liveSql } = await compileLiveSql({
+                sql: resolvedSql,
+                // Compiled against what this user can see, so a refusal names no hidden field
+                explore: (
+                    await this.getExploreWithUserAccessControls(
+                        account,
+                        projectUuid,
+                        liveExploreName,
+                        organizationUuid,
+                        true,
+                        userAttributeOverrides,
+                    )
+                ).explore,
+                limit,
+            });
+            const result = await this.executeAsyncMetricQuery({
+                account,
+                projectUuid,
+                context,
+                querySurface,
+                invalidateCache,
+                parameters,
+                userAttributeOverrides,
+                intrinsicUserAttributeOverrides,
+                metricQuery,
+                liveSql,
+            });
+            return {
+                queryUuid: result.queryUuid,
+                cacheMetadata: result.cacheMetadata,
+                parameterReferences,
+                usedParametersValues: Object.fromEntries(
+                    parameterReferences.flatMap((name) =>
+                        Object.hasOwn(combinedParameters, name)
+                            ? [[name, combinedParameters[name]]]
+                            : [],
+                    ),
+                ),
+                resolvedTimezone: null,
+            };
+        }
+
         if (
             requestedConnectionUuid !== undefined &&
             requestedConnectionUuid !== null &&
@@ -11683,13 +11903,6 @@ export class AsyncQueryService extends ProjectService {
                 'A SQL query can name a connection only in a project with multiple connections',
             );
         }
-
-        // Combine default parameter values with request parameters first
-        const combinedParameters = await this.combineParameters(
-            projectUuid,
-            undefined,
-            parameters,
-        );
 
         const {
             warehouseCredentials,
@@ -12256,10 +12469,12 @@ export class AsyncQueryService extends ProjectService {
         projectUuid,
         references,
         labelByTable,
+        startOnCompletion = false,
     }: {
         projectUuid: string;
         references: Record<string, string>;
         labelByTable: Record<string, string>;
+        startOnCompletion?: boolean;
     }): Promise<Record<string, QueryHistory>> {
         const queries = new Map<string, Promise<QueryHistory>>();
         const completed = await Promise.all(
@@ -12267,15 +12482,15 @@ export class AsyncQueryService extends ProjectService {
                 try {
                     let pending = queries.get(queryUuid);
                     if (!pending) {
-                        pending = this.queryHistoryModel.pollForQueryCompletion(
-                            {
-                                queryUuid,
-                                account: null,
-                                projectUuid,
-                                timeoutMs:
-                                    AsyncQueryService.REFERENCE_WAIT_TIMEOUT_MS,
-                            },
-                        );
+                        pending = startOnCompletion
+                            ? this.waitForAnnouncedQuery(queryUuid, projectUuid)
+                            : this.queryHistoryModel.pollForQueryCompletion({
+                                  queryUuid,
+                                  account: null,
+                                  projectUuid,
+                                  timeoutMs:
+                                      AsyncQueryService.REFERENCE_WAIT_TIMEOUT_MS,
+                              });
                         queries.set(queryUuid, pending);
                     }
                     const queryHistory = await pending;
@@ -12318,6 +12533,33 @@ export class AsyncQueryService extends ProjectService {
             }
         });
         return Object.fromEntries(completed);
+    }
+
+    /** Polls as usual, and reads the row early once its completion is announced. */
+    private async waitForAnnouncedQuery(
+        queryUuid: string,
+        projectUuid: string,
+    ): Promise<QueryHistory> {
+        const settled = new AbortController();
+        const poll = () =>
+            this.queryHistoryModel.pollForQueryCompletion({
+                queryUuid,
+                account: null,
+                projectUuid,
+                timeoutMs: AsyncQueryService.REFERENCE_WAIT_TIMEOUT_MS,
+                abortSignal: settled.signal,
+            });
+        const completion = Promise.withResolvers<void>();
+        const unsubscribe = this.queryCompletionNotifier.subscribe(
+            queryUuid,
+            completion.resolve,
+        );
+        try {
+            return await Promise.race([poll(), completion.promise.then(poll)]);
+        } finally {
+            unsubscribe();
+            settled.abort();
+        }
     }
 
     /**
@@ -12371,6 +12613,7 @@ export class AsyncQueryService extends ProjectService {
                 return {
                     referenceCte: `${quoteDuckdbIdentifier(tableName)} AS (${select})`,
                     resultFileUri,
+                    resultFile: { tableName, key, columns, storageClient },
                 };
             },
         );
@@ -12381,6 +12624,7 @@ export class AsyncQueryService extends ProjectService {
         return {
             referenceCtes: bound.map(({ referenceCte }) => referenceCte),
             resultFileUris: bound.map(({ resultFileUri }) => resultFileUri),
+            resultFiles: bound.map(({ resultFile }) => resultFile),
             ...(credentialUuids.some(Boolean) ? { hasAgentResults: true } : {}),
             ...(credentialUuid &&
             credentialUuids.every((uuid) => uuid === credentialUuid)
@@ -12423,12 +12667,14 @@ export class AsyncQueryService extends ProjectService {
         pivotConfiguration,
         invalidateCache,
         authority = REQUEST_AUTHORITY,
+        userAttributeOverrides,
+        intrinsicUserAttributeOverrides,
     }: ExecuteAsyncComposeSqlQueryArgs): Promise<ApiExecuteAsyncSqlQueryResults> {
         await this.assertCanRunComposeQueries(
             account,
             projectUuid,
             authority,
-            'Compose SQL queries are not enabled',
+            'Fusion queries are not enabled',
         );
 
         // User SQL runs on a session whose credentials reach only the results
@@ -12436,7 +12682,7 @@ export class AsyncQueryService extends ProjectService {
         // run on: it is refused rather than given the whole bucket
         if (references === undefined || Object.keys(references).length === 0) {
             throw new ParameterError(
-                'A compose SQL query must reference at least one query result. Run SQL against the warehouse in the SQL runner instead.',
+                'SQL on the fusion query engine must reference at least one query result. Run SQL against the warehouse in the SQL runner instead.',
             );
         }
 
@@ -12452,6 +12698,8 @@ export class AsyncQueryService extends ProjectService {
             pivotConfiguration,
             invalidateCache,
             authority,
+            userAttributeOverrides,
+            intrinsicUserAttributeOverrides,
             plan: {
                 columns: { mode: 'discover' },
                 engine: 'scopedToReferencedResults',
@@ -13049,6 +13297,7 @@ export class AsyncQueryService extends ProjectService {
                         },
                         account,
                     );
+                    this.queryCompletionNotifier.notify(queryUuid);
                     this.prometheusMetrics?.trackQueryStateTransition(
                         QueryHistoryStatus.PENDING,
                         QueryHistoryStatus.READY,
@@ -13179,6 +13428,263 @@ export class AsyncQueryService extends ProjectService {
         return { queryUuid };
     }
 
+    /**
+     * The live explore a SQL query reads as `live.<table>`, or null when it
+     * reads none, so a warehouse schema named `live` keeps working.
+     */
+    private async findLiveSqlExploreName(
+        projectUuid: string,
+        sql: string,
+    ): Promise<string | null> {
+        const [tableName, ...others] = await getLiveSqlTables(sql);
+        if (tableName === undefined) return null;
+        const explore = await this.projectModel
+            .getExploreFromCache(projectUuid, tableName)
+            .catch((e) => {
+                // A switched-off live source says so, rather than the warehouse missing the table
+                if (
+                    e instanceof NotFoundError &&
+                    !(e instanceof LiveExploreSwitchedOffError)
+                ) {
+                    return null;
+                }
+                throw e;
+            });
+        if (!explore || isExploreError(explore) || !explore.apiSource) {
+            return null;
+        }
+        if (others.length > 0) {
+            throw refuseLiveQuery(
+                'live_source.refused.sql',
+                `A SQL query reads one live table, but this one reads ${[
+                    tableName,
+                    ...others,
+                ]
+                    .map((name) => `${LIVE_SQL_SCHEMA}.${name}`)
+                    .join(' and ')}. Query each on its own.`,
+            );
+        }
+        return explore.name;
+    }
+
+    /** A SQL chart's pivot: from the request (SQL runner) or the chart config (saved and dashboard SQL charts). */
+    private static getSqlChartPivotConfiguration(
+        pivotConfiguration: PivotConfiguration | undefined,
+        config: SqlChart['config'] | undefined,
+    ): PivotConfiguration | undefined {
+        return (
+            pivotConfiguration ??
+            (config && !isVizTableConfig(config) && config.fieldConfig
+                ? {
+                      indexColumn: config.fieldConfig.x,
+                      valuesColumns: config.fieldConfig.y,
+                      groupByColumns: config.fieldConfig.groupBy,
+                      sortBy: config.fieldConfig.sortBy,
+                  }
+                : undefined)
+        );
+    }
+
+    /**
+     * A saved SQL chart, dashboard SQL tile or SQL runner pivot on a live table, as a thin
+     * layer: the chart's wrapping SQL (grouping, pivot, sort, dashboard
+     * filters, parameters) runs over the user's SQL as its CTE, and the whole
+     * runs as SQL on a live table does. Callers authorize the chart first.
+     */
+    /**
+     * SQL on a live table with its user attribute and parameter references
+     * replaced by their values, as DuckDB quotes them. `userSql` replaces
+     * only the user attributes, for a chart's composer to replace the
+     * parameters itself. Refuses when a parameter has no value.
+     */
+    private async resolveLiveSqlReferences({
+        account,
+        sql,
+        parameters,
+        userAttributeOverrides,
+        intrinsicUserAttributeOverrides,
+    }: {
+        account: Account;
+        sql: string;
+        parameters: ParametersValuesMap;
+        userAttributeOverrides?: UserAttributeValueMap;
+        intrinsicUserAttributeOverrides?: IntrinsicUserAttributes | null;
+    }) {
+        const { userAttributes, intrinsicUserAttributes } =
+            applyUserAccessControlOverrides(
+                await this.getUserAttributes({ account }),
+                { userAttributeOverrides, intrinsicUserAttributeOverrides },
+            );
+        const sqlBuilder = warehouseSqlBuilderFromType(
+            SupportedDbtAdapter.DUCKDB,
+        );
+        const userSql = replaceUserAttributesAsStrings(
+            sql,
+            intrinsicUserAttributes,
+            userAttributes,
+            withValuesMarkedAsData(sqlBuilder),
+            { noWrap: true },
+        );
+        const { replacedSql, references, missingReferences } =
+            safeReplaceParametersWithSqlBuilder(
+                userSql,
+                parameters,
+                sqlBuilder,
+            );
+        if (missingReferences.size > 0) {
+            const missing = Array.from(missingReferences);
+            throw new ParameterError(
+                `Missing values for SQL parameter(s): ${missing.join(', ')}`,
+                { missingReferences: missing },
+            );
+        }
+        return {
+            sqlBuilder,
+            userSql,
+            resolvedSql: unmarkBraces(replacedSql),
+            parameterReferences: Array.from(references),
+            userAttributes,
+            intrinsicUserAttributes,
+        };
+    }
+
+    private async executeLiveSqlChartQuery({
+        account,
+        projectUuid,
+        organizationUuid,
+        exploreName,
+        sql,
+        config,
+        pivotConfiguration,
+        context,
+        querySurface,
+        invalidateCache,
+        limit,
+        parameters,
+        dashboardFilters,
+        dashboardSorts,
+        tileUuid,
+        userAttributeOverrides,
+        intrinsicUserAttributeOverrides,
+    }: {
+        account: Account;
+        projectUuid: string;
+        organizationUuid: string;
+        exploreName: string;
+        sql: string;
+        /** A saved chart's config, or the SQL runner's pivot */
+        config?: SqlChart['config'];
+        pivotConfiguration?: PivotConfiguration;
+        context: QueryExecutionContext;
+        querySurface?: QuerySurface;
+        invalidateCache?: boolean;
+        limit: number | undefined;
+        parameters: ParametersValuesMap;
+        dashboardFilters?: DashboardFilters;
+        dashboardSorts?: SortField[];
+        tileUuid?: string;
+        userAttributeOverrides?: UserAttributeValueMap;
+        intrinsicUserAttributeOverrides?: IntrinsicUserAttributes | null;
+    }): Promise<
+        ApiExecuteAsyncSqlQueryResults & {
+            appliedDashboardFilters: DashboardFilters | undefined;
+        }
+    > {
+        const [{ explore }, references] = await Promise.all([
+            // Compiled against what this user can see, so a refusal names no hidden field
+            this.getExploreWithUserAccessControls(
+                account,
+                projectUuid,
+                exploreName,
+                organizationUuid,
+                true,
+                userAttributeOverrides,
+            ),
+            this.resolveLiveSqlReferences({
+                account,
+                sql,
+                parameters,
+                userAttributeOverrides,
+                intrinsicUserAttributeOverrides,
+            }),
+        ]);
+        const {
+            sqlBuilder,
+            userSql,
+            resolvedSql,
+            userAttributes,
+            intrinsicUserAttributes,
+        } = references;
+        const columns = await describeLiveSql({
+            sql: resolvedSql,
+            explore,
+        });
+        const composer = new SqlQueryComposer(
+            {
+                userSql,
+                columns,
+                warehouseClient: sqlBuilder,
+                pivotConfiguration:
+                    AsyncQueryService.getSqlChartPivotConfiguration(
+                        pivotConfiguration,
+                        config,
+                    ),
+                limit,
+                parameters,
+                dashboardFilters,
+                tileUuid,
+                dashboardSorts,
+            },
+            { userAttributes, intrinsicUserAttributes },
+        );
+        const compiled = composer.compile();
+        const { metricQuery, ...liveSql } = await compileLiveSqlRows({
+            sql: composer.getSql({
+                columnLimit: this.lightdashConfig.pivotTable.maxColumnLimit,
+            }),
+            explore,
+            limit: undefined,
+        });
+        const { queryUuid, cacheMetadata } =
+            await this.runAsyncMetricQueryWithoutPermissionCheck(
+                {
+                    account,
+                    projectUuid,
+                    context,
+                    querySurface,
+                    invalidateCache,
+                    parameters,
+                    userAttributeOverrides,
+                    intrinsicUserAttributeOverrides,
+                    metricQuery,
+                    liveSql: {
+                        ...liveSql,
+                        chart: {
+                            pivotConfiguration:
+                                composer.getPivotConfiguration(),
+                            itemsMap: composer.getFields(),
+                            usedParameters: compiled.usedParameters,
+                            originalColumns: Object.fromEntries(
+                                columns.map(({ name, type }) => [
+                                    name,
+                                    { reference: name, type },
+                                ]),
+                            ),
+                        },
+                    },
+                },
+                organizationUuid,
+            );
+        return {
+            queryUuid,
+            cacheMetadata,
+            parameterReferences: Array.from(compiled.parameterReferences),
+            usedParametersValues: compiled.usedParameters,
+            resolvedTimezone: null,
+            appliedDashboardFilters: composer.getAppliedDashboardFilters(),
+        };
+    }
+
     // Live sources are wired only with a valid Enterprise licence
     private getLiveSourceResolver(): LiveSourceResolver {
         if (!this.getLiveSourceForExplore) {
@@ -13247,6 +13753,7 @@ export class AsyncQueryService extends ProjectService {
             queryComposer,
             querySurface,
             liveFieldValuesMatch,
+            liveSql,
         } = args;
         const explore = queryComposer.getExplore();
         const { apiSource } = explore;
@@ -13294,6 +13801,9 @@ export class AsyncQueryService extends ProjectService {
         await this.trackFirstQuery(account);
 
         const metricQuery = queryComposer.getMetricQuery();
+        // Permissions, once for every way a live query is written: SQL
+        // passed the same step on its parse tree
+        governLiveQuery({ explore, reads: getMetricQueryReads(metricQuery) });
         const fields = queryComposer.getFields();
         const source = await getLiveSource(
             account,
@@ -13301,25 +13811,68 @@ export class AsyncQueryService extends ProjectService {
             apiSource.connectionUuid,
             context,
         );
-        const compiled = compileLiveMetricQuery({
+        // The planner splits the query into vendor fetches and a composer
+        // step. One fetch is the recorded call; fetches that depend on its
+        // rows, such as a joined table's, run as it is shaped
+        const plan = planLiveQuery({
             explore,
             metricQuery,
             timezone: queryComposer.getTimezone() ?? 'UTC',
             now: new Date(),
         });
+        // SQL reading the rows itself gets all of them, or a refusal
+        const pipeline = liveSql?.readsEveryRow
+            ? readEveryLiveRow(explore, plan)
+            : plan;
+        const fetch = getSingleLiveFetch(pipeline);
+        const sqlLocal = liveSql?.local ?? null;
+        const sqlChart = liveSql?.chart ?? null;
+        // SQL shows no default date filter, so its result says which dates a source read
+        const notices = liveSql
+            ? getLiveSqlNotices({
+                  explore,
+                  metricQuery,
+                  label: source.integration.label,
+              })
+            : [];
+        const { compiled } = fetch;
         const { queryUuid, reusable } = await this.submitLiveQuery({
             account,
             projectUuid,
             organizationUuid,
             source,
-            payload: { kind: 'query', query: compiled.query },
+            payload: fetch.query.payload,
             limit: compiled.requestLimit,
             // The compiled request has every relative date resolved, so it
             // names exactly the rows the API returns.
             cacheKeySql: JSON.stringify({
-                connectionUuid: apiSource.connectionUuid,
+                connectionUuid: fetch.query.connectionUuid,
                 compiled,
+                // The local step shapes the cached rows unless it passes
+                // them through, which keeps today's keys
+                ...(pipeline.local.kind === 'pass_through'
+                    ? {}
+                    : { local: pipeline.local }),
+                // What each dependent fetch reads; its keys come from the rows
+                ...(pipeline.dependentFetches?.length
+                    ? {
+                          dependentFetches: pipeline.dependentFetches.map(
+                              ({ nodeId, metricQuery: query, key }) => ({
+                                  nodeId,
+                                  metricQuery: query,
+                                  key,
+                              }),
+                          ),
+                      }
+                    : {}),
                 ...(liveFieldValuesMatch ? { liveFieldValuesMatch } : {}),
+                ...(sqlLocal ? { sql: sqlLocal } : {}),
+                ...(sqlChart
+                    ? {
+                          pivotConfiguration:
+                              sqlChart.pivotConfiguration ?? null,
+                      }
+                    : {}),
             }),
             context,
             querySurface,
@@ -13327,25 +13880,52 @@ export class AsyncQueryService extends ProjectService {
                 requestParameters.invalidateCache ??
                 args.invalidateCache ??
                 false,
-            history: { fields, requestParameters, metricQuery, explore },
-            toResult: (result) => {
+            // The SQL's own columns, derived from its result, or a chart's fields
+            history: {
+                fields: sqlChart?.itemsMap ?? (sqlLocal ? null : fields),
+                requestParameters,
+                metricQuery,
+                explore,
+                ...(sqlChart?.pivotConfiguration
+                    ? { pivotConfiguration: sqlChart.pivotConfiguration }
+                    : {}),
+            },
+            notices,
+            toResult: async (result) => {
                 const {
                     label,
                     query: {
                         limits: { maxRows },
                     },
                 } = source.integration;
-                assertLiveResultComplete({
-                    compiled,
-                    hasMoreRows: result.hasMoreRows,
+                const shaped = await runLivePipeline({
+                    pipeline,
+                    resultsByNodeId: { [fetch.query.nodeId]: result },
+                    runFetch: ({ query }) =>
+                        runLiveRequest(source, {
+                            query: query.payload.query,
+                            limit: query.limit ?? maxRows,
+                        }),
+                    // Fetches also read fields the query doesn't select,
+                    // such as what a custom field reads: type them too
+                    fields: { ...getItemMap(explore), ...fields },
                     label,
                     maxRows,
                 });
-                const shaped = toLiveResult({
-                    compiled,
-                    rows: result.rows,
-                    fields,
-                });
+                if (sqlLocal) {
+                    const sqlRows = await runLiveSqlLocalStep({
+                        local: sqlLocal,
+                        rows: shaped,
+                        limit: sqlLocal.limit,
+                        label,
+                    });
+                    return sqlChart
+                        ? AsyncQueryService.shapeLiveSqlChartRows(
+                              sqlChart,
+                              sqlRows,
+                          )
+                        : sqlRows;
+                }
                 return liveFieldValuesMatch
                     ? {
                           ...shaped,
@@ -13356,6 +13936,8 @@ export class AsyncQueryService extends ProjectService {
                       }
                     : shaped;
             },
+            // A refusal for too many rows names the filters that narrow it
+            toError: (error) => toNarrowedRowLimitError(fetch, error),
         });
         return {
             queryUuid,
@@ -13384,7 +13966,9 @@ export class AsyncQueryService extends ProjectService {
         querySurface,
         invalidateCache,
         history,
+        notices = [],
         toResult,
+        toError,
     }: {
         account: Account;
         projectUuid: string;
@@ -13402,8 +13986,17 @@ export class AsyncQueryService extends ProjectService {
             metricQuery: MetricQuery;
             /** The live explore a metric query reads; null for a raw api query. */
             explore: Explore | null;
+            /** A SQL chart's pivot, which its results are read back with. */
+            pivotConfiguration?: PivotConfiguration;
         };
+        /**
+         * What the result says besides its rows, such as the dates a source
+         * read by default; the truncated notice is added when rows were left out.
+         */
+        notices?: LiveResultNotice[];
         toResult: ApiResultShaper;
+        /** Rewrites an error the request fails with, such as a refusal. */
+        toError?: (error: unknown) => unknown;
     }): Promise<{
         queryUuid: string;
         reusable: StoredLiveResult | null;
@@ -13477,7 +14070,7 @@ export class AsyncQueryService extends ProjectService {
                 usedParameters: {},
                 metricQuery: history.metricQuery,
                 cacheKey,
-                pivotConfiguration: null,
+                pivotConfiguration: history.pivotConfiguration ?? null,
                 originalColumns: {},
             },
             undefined,
@@ -13529,7 +14122,9 @@ export class AsyncQueryService extends ProjectService {
                 queryCreatedAt,
                 fields: history.fields,
                 exploreName: history.explore?.name ?? null,
+                notices,
                 toResult,
+                toError,
             });
         const answer =
             reuse?.kind === 'in_flight'
@@ -13646,9 +14241,15 @@ export class AsyncQueryService extends ProjectService {
                 live_result_notices: stored.liveResultNotices,
                 columns: stored.columns,
                 fields: fields ?? pythonColumnsToFields(stored.columns ?? {}),
+                pivot_values_columns: stored.pivotValuesColumns,
+                pivot_total_column_count: stored.pivotTotalColumnCount,
+                ...(stored.originalColumns
+                    ? { original_columns: stored.originalColumns }
+                    : {}),
             },
             account,
         );
+        this.queryCompletionNotifier.notify(queryUuid);
         this.prometheusMetrics?.trackQueryStateTransition(
             QueryHistoryStatus.PENDING,
             QueryHistoryStatus.READY,
@@ -13711,7 +14312,9 @@ export class AsyncQueryService extends ProjectService {
         queryCreatedAt,
         fields,
         exploreName,
+        notices: resultNotices = [],
         toResult,
+        toError,
     }: {
         account: Account;
         queryUuid: string;
@@ -13726,7 +14329,9 @@ export class AsyncQueryService extends ProjectService {
         fields: ItemsMap | null;
         /** The live explore a compiled metric query reads; null for a raw api query. */
         exploreName: string | null;
+        notices?: LiveResultNotice[];
         toResult: ApiResultShaper;
+        toError?: (error: unknown) => unknown;
     }): Promise<void> {
         const connectorType = source.integration.connector;
         const attributes = {
@@ -13780,6 +14385,7 @@ export class AsyncQueryService extends ProjectService {
                                     payload,
                                     limit,
                                     toResult,
+                                    toError,
                                 ),
                         );
                     executeMs = Date.now() - startedAt;
@@ -13826,7 +14432,7 @@ export class AsyncQueryService extends ProjectService {
 
                     const { columns } = shaped;
                     // Rows past the ones read are never dropped silently
-                    const notices = result.hasMoreRows
+                    const truncated = result.hasMoreRows
                         ? [
                               getTruncatedNotice({
                                   label: source.integration.label,
@@ -13841,7 +14447,8 @@ export class AsyncQueryService extends ProjectService {
                                   ),
                               }),
                           ]
-                        : null;
+                        : [];
+                    const notices = [...resultNotices, ...truncated];
                     await this.queryHistoryModel.update(
                         queryUuid,
                         projectUuid,
@@ -13860,10 +14467,22 @@ export class AsyncQueryService extends ProjectService {
                             ),
                             columns,
                             fields: fields ?? pythonColumnsToFields(columns),
-                            live_result_notices: notices,
+                            live_result_notices:
+                                notices.length > 0 ? notices : null,
+                            ...(shaped.pivot
+                                ? {
+                                      pivot_values_columns:
+                                          shaped.pivot.valuesColumns,
+                                      pivot_total_column_count:
+                                          shaped.pivot.totalColumnCount,
+                                      original_columns:
+                                          shaped.pivot.originalColumns,
+                                  }
+                                : {}),
                         },
                         account,
                     );
+                    this.queryCompletionNotifier.notify(queryUuid);
                     this.prometheusMetrics?.trackQueryStateTransition(
                         QueryHistoryStatus.PENDING,
                         QueryHistoryStatus.READY,
@@ -14057,9 +14676,10 @@ export class AsyncQueryService extends ProjectService {
         payload: ApiSourcePayload,
         limit: number,
         toResult: ApiResultShaper,
+        toError: (error: unknown) => unknown = (error) => error,
     ): Promise<{
         result: LiveQueryResult;
-        shaped: ReturnType<ApiResultShaper>;
+        shaped: ApiShapedResult;
     }> {
         const connectorType = source.integration.connector;
         const startedAt = Date.now();
@@ -14069,7 +14689,7 @@ export class AsyncQueryService extends ProjectService {
                 query: payload.query,
                 limit,
             });
-            const shaped = toResult(result);
+            const shaped = await toResult(result);
             this.prometheusMetrics?.observeApiSourceRequest(
                 connectorType,
                 'ok',
@@ -14087,7 +14707,7 @@ export class AsyncQueryService extends ProjectService {
                 getLiveQueryOutcome(error),
                 Date.now() - startedAt,
             );
-            throw error;
+            throw toError(error);
         } finally {
             this.prometheusMetrics?.trackApiSourceInflight(connectorType, -1);
         }
@@ -14199,6 +14819,8 @@ export class AsyncQueryService extends ProjectService {
         plan,
         invalidateCache,
         authority = REQUEST_AUTHORITY,
+        userAttributeOverrides,
+        intrinsicUserAttributeOverrides,
     }: ExecuteAsyncDuckdbSourceQueryArgs): Promise<{ queryUuid: string }> {
         assertIsAccountWithOrg(account);
         switch (authority.kind) {
@@ -14273,13 +14895,20 @@ export class AsyncQueryService extends ProjectService {
             warehouseClient,
             queryTags,
         });
+        const accessControlOverrides = {
+            userAttributeOverrides,
+            intrinsicUserAttributeOverrides,
+        };
         const resultEntitlementFingerprint = identityEnabled
             ? getQueryResultEntitlementFingerprint({
                   parameters: getQueryResultRequestParameters(
                       resolved.requestParameters,
                       {},
                   ),
-                  controls: await this.getUserAttributes({ account }),
+                  controls: applyUserAccessControlOverrides(
+                      await this.getUserAttributes({ account }),
+                      accessControlOverrides,
+                  ),
                   explore: null,
                   metricQuery: resolved.metricQuery,
               })
@@ -14374,6 +15003,9 @@ export class AsyncQueryService extends ProjectService {
             invalidateCache: invalidateCache ?? false,
             cacheHit: false,
             refusal: null,
+            accessControlOverrides: persistUserAccessControlOverrides(
+                accessControlOverrides,
+            ),
         });
 
         if (this.lightdashConfig.natsWorker.enabled) {
@@ -14624,6 +15256,9 @@ export class AsyncQueryService extends ProjectService {
             queryUsage: query.requestParameters.queryUsage,
             resultEntitlementFingerprint:
                 query.requestParameters.resultEntitlementFingerprint ?? null,
+            accessControlOverrides: restoreUserAccessControlOverrides(
+                spec.accessControlOverrides,
+            ),
             cacheKey: query.cacheKey,
             context: query.context,
         };
@@ -14902,7 +15537,7 @@ export class AsyncQueryService extends ProjectService {
             featureFlagId: FeatureFlags.ComposeSqlRunner,
         });
         if (!composeSqlFlag.enabled) {
-            throw new ForbiddenError('Compose SQL queries are not enabled');
+            throw new ForbiddenError('Fusion queries are not enabled');
         }
 
         const projectSummary = await this.projectModel.getSummary(projectUuid);
@@ -15020,7 +15655,7 @@ export class AsyncQueryService extends ProjectService {
         const warehouseClient =
             this.composeEngineClient.createExecutionWarehouseClient({
                 storage: 'externalSources',
-                scope: null,
+                scope: resolvedTables.map(({ locator }) => locator.uri),
             });
 
         const queryTags: RunQueryTags = withAgentMarkerTag({
@@ -15125,6 +15760,7 @@ export class AsyncQueryService extends ProjectService {
             {
                 identityEnabled,
                 resultEntitlementFingerprint,
+                accessControlOverrides: {},
                 authMethod: account.authentication.type,
                 agentIdentity: reader.kind === 'agent' ? reader.claim : null,
                 actor: {
@@ -15245,6 +15881,7 @@ export class AsyncQueryService extends ProjectService {
             agentIdentity,
             authMethod = null,
             resultEntitlementFingerprint = null,
+            accessControlOverrides,
             actor,
             invalidateCache,
             projectUuid,
@@ -15270,9 +15907,20 @@ export class AsyncQueryService extends ProjectService {
             user: { id: actor.userUuid },
             isRegisteredUser: () => actor.isRegisteredUser,
         };
+        let localResults: Awaited<
+            ReturnType<AsyncQueryService['downloadReferencedResults']>
+        > = null;
         try {
             let resolvedIdentityEnabled: boolean | null =
                 requestedIdentityEnabled;
+            const fastReferences =
+                references.kind === 'queries' &&
+                (
+                    await this.featureFlagModel.get({
+                        user: { organizationUuid },
+                        featureFlagId: FeatureFlags.FastDuckdbReferences,
+                    })
+                ).enabled;
             const bound = await this.bindDuckdbQueryReferences({
                 projectUuid,
                 references,
@@ -15280,6 +15928,8 @@ export class AsyncQueryService extends ProjectService {
                 actor,
                 agentIdentity,
                 authMethod,
+                fastReferences,
+                accessControlOverrides,
                 onIdentityResolved: (enabled) => {
                     resolvedIdentityEnabled = enabled;
                 },
@@ -15418,6 +16068,14 @@ export class AsyncQueryService extends ProjectService {
                     outcome,
                 );
             }
+            localResults =
+                fastReferences && engine.kind === 'scopedToReferencedResults'
+                    ? await this.downloadReferencedResults(bound.resultFiles)
+                    : null;
+            const queryClient =
+                localResults?.warehouseClient ?? warehouseClient;
+            const referenceCtes =
+                localResults?.referenceCtes ?? bound.referenceCtes;
             const execution = await this.traceComposerQueryStage(
                 'duckdb',
                 'resolve_columns',
@@ -15434,9 +16092,9 @@ export class AsyncQueryService extends ProjectService {
                 () =>
                     this.resolveDuckdbQueryColumns({
                         sql,
-                        referenceCtes: bound.referenceCtes,
+                        referenceCtes,
                         columns,
-                        warehouseClient,
+                        warehouseClient: queryClient,
                         queryTags,
                     }),
             );
@@ -15445,7 +16103,12 @@ export class AsyncQueryService extends ProjectService {
                 queryUuid,
                 projectUuid,
                 {
-                    compiled_sql: storedCompiledSql ?? execution.query,
+                    compiled_sql:
+                        storedCompiledSql ??
+                        AsyncQueryService.wrapSqlWithReferenceCtes(
+                            execution.query,
+                            bound.referenceCtes,
+                        ),
                     fields: execution.fieldsMap,
                     original_columns: execution.originalColumns,
                     // The results land under the file-based key, so the next
@@ -15468,7 +16131,10 @@ export class AsyncQueryService extends ProjectService {
                 projectUuid,
                 queryUuid,
                 queryTags,
-                query: execution.query,
+                query: AsyncQueryService.wrapSqlWithReferenceCtes(
+                    execution.query,
+                    referenceCtes,
+                ),
                 fieldsMap: execution.fieldsMap,
                 usedParameters: execution.usedParameters,
                 cacheKey: resultsKey,
@@ -15478,12 +16144,11 @@ export class AsyncQueryService extends ProjectService {
                 queryUsage,
                 displayTimezone: null,
                 warehouseClientOverride: {
-                    client: warehouseClient,
+                    client: queryClient,
                     executionSource: 'composer_duckdb',
                 },
                 resultProducerOverride: resultProducer,
-                warehouseCredentialsTypeOverride:
-                    warehouseClient.credentials.type,
+                warehouseCredentialsTypeOverride: queryClient.credentials.type,
                 onComposerStageTimed: (stage, durationMs) =>
                     this.prometheusMetrics?.observeComposerQueryStageDuration(
                         'duckdb',
@@ -15522,6 +16187,10 @@ export class AsyncQueryService extends ProjectService {
                 },
                 account,
             );
+        } finally {
+            await localResults?.cleanup().catch((e: unknown) => {
+                this.logger.warn('Failed to remove local query results', e);
+            });
         }
     }
 
@@ -15575,6 +16244,7 @@ export class AsyncQueryService extends ProjectService {
             },
             account,
         );
+        this.queryCompletionNotifier.notify(queryUuid);
         this.prometheusMetrics?.trackQueryStateTransition(
             QueryHistoryStatus.PENDING,
             QueryHistoryStatus.READY,
@@ -15667,6 +16337,7 @@ export class AsyncQueryService extends ProjectService {
             },
             account,
         );
+        this.queryCompletionNotifier.notify(queryUuid);
         this.prometheusMetrics?.trackQueryStateTransition(
             QueryHistoryStatus.EXECUTING,
             QueryHistoryStatus.READY,
@@ -15737,6 +16408,54 @@ export class AsyncQueryService extends ProjectService {
     }
 
     /**
+     * Copies the referenced results to a private directory for DuckDB to read.
+     * Returns null when they should be read from storage instead.
+     */
+    private async downloadReferencedResults(
+        files: BoundDuckdbQueryReferences['resultFiles'],
+    ): Promise<{
+        warehouseClient: WarehouseClient;
+        referenceCtes: string[];
+        cleanup: () => Promise<void>;
+    } | null> {
+        const [storageClient, ...others] = new Set(
+            files.map((file) => file.storageClient),
+        );
+        if (!storageClient || others.length > 0) return null;
+        try {
+            const staged = await this.traceComposerQueryStage(
+                'duckdb',
+                'download_references',
+                { name: 'duckdb.query.download_references', attributes: {} },
+                () =>
+                    stageComposerResults(
+                        storageClient,
+                        files.map(({ key }) => key),
+                    ),
+            );
+            return {
+                warehouseClient:
+                    this.composeEngineClient.createLocalFilesWarehouseClient(
+                        Object.values(staged.localPathByKey),
+                    ),
+                referenceCtes: files.map(({ tableName, key, columns }) => {
+                    const select = getJsonlReferenceSelect(
+                        staged.localPathByKey[key],
+                        columns,
+                    );
+                    return `${quoteDuckdbIdentifier(tableName)} AS (${select})`;
+                }),
+                cleanup: staged.cleanup,
+            };
+        } catch (e) {
+            this.logger.warn(
+                `Reading referenced results from storage, the download failed: ${getErrorMessage(e)}`,
+            );
+            return null;
+        }
+    }
+
+    /**
      * Resolves a query's references to the CTEs that expose them. Referenced
      * queries are waited on, then the guard runs before anything is built,
      * so a refusal never costs an execution.
@@ -15748,6 +16467,8 @@ export class AsyncQueryService extends ProjectService {
         actor,
         agentIdentity,
         authMethod,
+        fastReferences,
+        accessControlOverrides,
         onIdentityResolved,
     }: {
         projectUuid: string;
@@ -15756,6 +16477,8 @@ export class AsyncQueryService extends ProjectService {
         actor: QueryHistoryActor;
         agentIdentity: AgentIdentityClaim | null;
         authMethod: QueryResultProducer['authMethod'];
+        fastReferences: boolean;
+        accessControlOverrides: UserAccessControlOverrides;
         onIdentityResolved?: (enabled: boolean) => void;
     }): Promise<BoundDuckdbQueryReferences> {
         switch (references.kind) {
@@ -15763,6 +16486,7 @@ export class AsyncQueryService extends ProjectService {
                 return {
                     referenceCtes: references.referenceCtes,
                     resultFileUris: [],
+                    resultFiles: [],
                 };
             case 'queries': {
                 const referenceCount = Object.keys(
@@ -15782,6 +16506,7 @@ export class AsyncQueryService extends ProjectService {
                             projectUuid,
                             references: references.references,
                             labelByTable: references.labelByTable,
+                            startOnCompletion: fastReferences,
                         }),
                 );
                 return this.traceComposerQueryStage(
@@ -15899,6 +16624,8 @@ export class AsyncQueryService extends ProjectService {
                                 false,
                                 false,
                                 true,
+                                false,
+                                accessControlOverrides,
                             );
                         }
                         const refusal = references.guard?.(completed) ?? null;
@@ -15940,10 +16667,7 @@ export class AsyncQueryService extends ProjectService {
         switch (columns.mode) {
             case 'supplied':
                 return {
-                    query: AsyncQueryService.wrapSqlWithReferenceCtes(
-                        sql,
-                        referenceCtes,
-                    ),
+                    query: sql,
                     fieldsMap: columns.fieldsMap,
                     usedParameters: columns.usedParameters,
                     originalColumns: columns.originalColumns,
@@ -16000,6 +16724,7 @@ export class AsyncQueryService extends ProjectService {
             applyLimitToSqlQuery({
                 sqlQuery: sqlWithParameters,
                 limit: undefined,
+                adapterType: warehouseClient.getAdapterType(),
             }),
             referenceCtes,
         )}`;
@@ -16096,12 +16821,9 @@ export class AsyncQueryService extends ProjectService {
         }, {} as ResultColumns);
 
         return {
-            query: AsyncQueryService.wrapSqlWithReferenceCtes(
-                composer.getSql({
-                    columnLimit: this.lightdashConfig.pivotTable.maxColumnLimit,
-                }),
-                referenceCtes,
-            ),
+            query: composer.getSql({
+                columnLimit: this.lightdashConfig.pivotTable.maxColumnLimit,
+            }),
             fieldsMap: composer.getFields(),
             usedParameters: composer.getUsedParameters(),
             originalColumns,
@@ -16532,6 +17254,8 @@ export class AsyncQueryService extends ProjectService {
         parameters,
         invalidateCache,
         authority,
+        userAttributeOverrides,
+        intrinsicUserAttributeOverrides,
     }: {
         account: Account;
         projectUuid: string;
@@ -16544,6 +17268,8 @@ export class AsyncQueryService extends ProjectService {
         parameters: ParametersValuesMap;
         invalidateCache: boolean;
         authority: RequestAuthority | ComposerAuthority;
+        userAttributeOverrides: UserAttributeValueMap;
+        intrinsicUserAttributeOverrides: IntrinsicUserAttributes | null;
     }): Promise<{ queryUuid: string }> {
         const { joinNode, references, plan } = this.buildMergeJoin({
             nodeId: COMPOSE_MERGE_JOIN_NODE_ID,
@@ -16571,6 +17297,8 @@ export class AsyncQueryService extends ProjectService {
             invalidateCache,
             plan,
             authority,
+            userAttributeOverrides,
+            intrinsicUserAttributeOverrides,
         });
     }
 
@@ -16977,7 +17705,7 @@ export class AsyncQueryService extends ProjectService {
                             sql,
                             intrinsicUserAttributes,
                             userAttributes,
-                            warehouseSqlBuilder,
+                            withValuesMarkedAsData(warehouseSqlBuilder),
                             { noWrap: true },
                         );
 
@@ -17003,7 +17731,7 @@ export class AsyncQueryService extends ProjectService {
 
                     const columns = await discoverColumns({
                         warehouseClient,
-                        sql: columnDiscoverySql,
+                        sql: unmarkBraces(columnDiscoverySql),
                         tags: queryTags,
                         projectUuid,
                         context,
@@ -17029,20 +17757,11 @@ export class AsyncQueryService extends ProjectService {
 
                     // Pivot comes from the request (SQL runner) or the chart config
                     // (saved/dashboard SQL charts).
-                    const resolvedPivotConfiguration:
-                        | PivotConfiguration
-                        | undefined =
-                        pivotConfiguration ??
-                        (config &&
-                        !isVizTableConfig(config) &&
-                        config.fieldConfig
-                            ? {
-                                  indexColumn: config.fieldConfig.x,
-                                  valuesColumns: config.fieldConfig.y,
-                                  groupByColumns: config.fieldConfig.groupBy,
-                                  sortBy: config.fieldConfig.sortBy,
-                              }
-                            : undefined);
+                    const resolvedPivotConfiguration =
+                        AsyncQueryService.getSqlChartPivotConfiguration(
+                            pivotConfiguration,
+                            config,
+                        );
 
                     const composer = new SqlQueryComposer(
                         {
@@ -17148,6 +17867,32 @@ export class AsyncQueryService extends ProjectService {
             undefined,
             args.parameters,
         );
+
+        // `FROM live.<table>` runs as SQL on that live table, not on the warehouse
+        const liveExploreName = await this.findLiveSqlExploreName(
+            projectUuid,
+            sqlChart.sql,
+        );
+        if (liveExploreName) {
+            const { appliedDashboardFilters: _, ...liveResult } =
+                await this.executeLiveSqlChartQuery({
+                    account,
+                    projectUuid,
+                    organizationUuid: sqlChart.organization.organizationUuid,
+                    exploreName: liveExploreName,
+                    sql: sqlChart.sql,
+                    config: sqlChart.config,
+                    context,
+                    querySurface,
+                    invalidateCache,
+                    limit: limit ?? sqlChart.limit,
+                    parameters: combinedParameters,
+                    userAttributeOverrides: args.userAttributeOverrides,
+                    intrinsicUserAttributeOverrides:
+                        args.intrinsicUserAttributeOverrides,
+                });
+            return liveResult;
+        }
 
         const {
             warehouseCredentials,
@@ -17361,6 +18106,50 @@ export class AsyncQueryService extends ProjectService {
             tileParameterLayer.dashboardValues,
             projectParameters,
         );
+        const resolvedDashboardFilters = await resolveDashboardDateFilters({
+            tileUuid,
+            dashboardFilters,
+            findExploreContainingTable: (tableName) =>
+                this.projectModel.findExploreContainingTable(
+                    projectUuid,
+                    tableName,
+                ),
+        });
+
+        // `FROM live.<table>` runs as SQL on that live table, not on the warehouse
+        const liveExploreName = await this.findLiveSqlExploreName(
+            projectUuid,
+            savedChart.sql,
+        );
+        if (liveExploreName) {
+            const liveResult = await this.executeLiveSqlChartQuery({
+                account,
+                projectUuid,
+                organizationUuid: savedChart.organization.organizationUuid,
+                exploreName: liveExploreName,
+                sql: savedChart.sql,
+                config: savedChart.config,
+                context,
+                querySurface,
+                invalidateCache,
+                limit: limit ?? savedChart.limit,
+                parameters: combinedParameters,
+                dashboardFilters: resolvedDashboardFilters,
+                dashboardSorts,
+                tileUuid,
+                userAttributeOverrides: args.userAttributeOverrides,
+                intrinsicUserAttributeOverrides:
+                    args.intrinsicUserAttributeOverrides,
+            });
+            return {
+                ...liveResult,
+                appliedDashboardFilters: liveResult.appliedDashboardFilters ?? {
+                    metrics: [],
+                    dimensions: [],
+                    tableCalculations: [],
+                },
+            };
+        }
 
         const {
             warehouseCredentials,
@@ -17383,15 +18172,7 @@ export class AsyncQueryService extends ProjectService {
             sql: savedChart.sql,
             config: savedChart.config,
             tileUuid,
-            dashboardFilters: await resolveDashboardDateFilters({
-                tileUuid,
-                dashboardFilters,
-                findExploreContainingTable: (tableName) =>
-                    this.projectModel.findExploreContainingTable(
-                        projectUuid,
-                        tableName,
-                    ),
-            }),
+            dashboardFilters: resolvedDashboardFilters,
             dashboardSorts,
             limit: limit ?? savedChart.limit,
             parameters: combinedParameters,
@@ -17660,6 +18441,9 @@ export class AsyncQueryService extends ProjectService {
                 queryUuid,
                 cacheMetadata,
                 fields,
+                userAttributeOverrides: args.userAttributeOverrides,
+                intrinsicUserAttributeOverrides:
+                    args.intrinsicUserAttributeOverrides,
             });
             return { queryUuid, ...results };
         } catch (error) {
@@ -17782,6 +18566,8 @@ export class AsyncQueryService extends ProjectService {
         cacheMetadata,
         fields,
         reader,
+        userAttributeOverrides,
+        intrinsicUserAttributeOverrides,
     }: {
         account: Account;
         projectUuid: string;
@@ -17789,7 +18575,7 @@ export class AsyncQueryService extends ProjectService {
         cacheMetadata: CacheMetadata;
         fields: ItemsMap;
         reader?: QueryResultReader;
-    }): Promise<{
+    } & UserAccessControlOverrides): Promise<{
         rows: Record<string, unknown>[];
         cacheMetadata: CacheMetadata;
         fields: ItemsMap;
@@ -17799,6 +18585,10 @@ export class AsyncQueryService extends ProjectService {
         /** What a live source result leaves out; empty for other queries. */
         liveResultNotices: LiveResultNotice[];
     }> {
+        const accessControlOverrides = {
+            userAttributeOverrides,
+            intrinsicUserAttributeOverrides,
+        };
         const queryHistory = await this.queryHistoryModel.get(
             queryUuid,
             projectUuid,
@@ -17810,6 +18600,8 @@ export class AsyncQueryService extends ProjectService {
             queryHistory,
             false,
             reader,
+            false,
+            accessControlOverrides,
         );
 
         const resultsStream = await this.getProtectedResultsStream(
@@ -17836,6 +18628,8 @@ export class AsyncQueryService extends ProjectService {
                 queryHistory,
                 false,
                 reader,
+                false,
+                accessControlOverrides,
             );
 
         return {
@@ -18146,6 +18940,9 @@ export class AsyncQueryService extends ProjectService {
             queryUuid,
             cacheMetadata,
             fields,
+            userAttributeOverrides: args.userAttributeOverrides,
+            intrinsicUserAttributeOverrides:
+                args.intrinsicUserAttributeOverrides,
         });
         return {
             queryUuid,
@@ -18188,6 +18985,12 @@ export class AsyncQueryService extends ProjectService {
             queryHistory,
             false,
             buildResultReader(account, args.context, args.querySurface ?? null),
+            false,
+            {
+                userAttributeOverrides: args.userAttributeOverrides,
+                intrinsicUserAttributeOverrides:
+                    args.intrinsicUserAttributeOverrides,
+            },
         );
 
         if (!queryHistory.resultsFileName) {
@@ -18276,6 +19079,9 @@ export class AsyncQueryService extends ProjectService {
             queryUuid,
             cacheMetadata,
             fields,
+            userAttributeOverrides: args.userAttributeOverrides,
+            intrinsicUserAttributeOverrides:
+                args.intrinsicUserAttributeOverrides,
         });
         return {
             queryUuid,

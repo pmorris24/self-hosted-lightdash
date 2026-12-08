@@ -193,9 +193,6 @@ export const REST_OPERATION_CAPABILITIES = {
         AgentCapability.ReadDiscover,
     ],
     'AiAgentAdminController.getAllAgents': [AgentCapability.ReadDiscover],
-    'AiAgentAdminController.getAllAiAgentMemories': [
-        AgentCapability.ReadDiscover,
-    ],
     'AiAgentAdminController.getAllEvals': [AgentCapability.ReadDiscover],
     'AiAgentAdminController.getAllThreads': [AgentCapability.ReadDiscover],
     'AiAgentAdminController.getEmbedToken': [
@@ -347,7 +344,6 @@ export const REST_OPERATION_CAPABILITIES = {
     'AiAgentController.getAgentThreadPullRequest': [
         AgentCapability.ReadDiscover,
     ],
-    'AiAgentController.getAiAgentMemory': [AgentCapability.ReadDiscover],
     'AiAgentController.getArtifact': [AgentCapability.ReadDiscover],
     'AiAgentController.getArtifactQueryResults': [AgentCapability.ReadDiscover],
     'AiAgentController.getArtifactVersion': [AgentCapability.ReadDiscover],
@@ -437,19 +433,6 @@ export const REST_OPERATION_CAPABILITIES = {
     ],
     'AiAgentLiveActivityController.revokeLiveActivity': [
         AgentCapability.Administration,
-    ],
-    'AiAgentMemoryController.getAiAgentMemoryBySlug': [
-        AgentCapability.ReadDiscover,
-    ],
-    'AiAgentMemoryController.getMyAiAgentMemories': [
-        AgentCapability.ReadDiscover,
-    ],
-    'AiAgentMemoryController.promoteAiAgentMemory': [AgentCapability.Publish],
-    'AiAgentMemoryController.triggerAiAgentMemoryDistill': [
-        AgentCapability.Administration,
-    ],
-    'AiAgentMemoryController.updateAiAgentMemoryStatus': [
-        AgentCapability.ContentWrite,
     ],
     'AiAgentScopedDocumentController.createDocument': [
         AgentCapability.Administration,
@@ -907,9 +890,6 @@ export const REST_OPERATION_CAPABILITIES = {
     'ExploreController.SetExplores': [AgentCapability.DeployUpload],
     'ExploreController.ValidateFormula': [AgentCapability.Query],
     'ExploreController.getChartsByExploreName': [AgentCapability.ReadDiscover],
-    'ExternalConnectionController.checkLiveSourceExplorePrefix': [
-        AgentCapability.Administration,
-    ],
     'ExternalConnectionController.createExternalConnection': [
         AgentCapability.Administration,
     ],
@@ -945,6 +925,9 @@ export const REST_OPERATION_CAPABILITIES = {
     'ExternalConnectionController.getLiveSourceFields': [
         AgentCapability.Administration,
     ],
+    'ExternalConnectionController.getLiveSourceModels': [
+        AgentCapability.Administration,
+    ],
     'ExternalConnectionController.linkAppExternalConnection': [
         AgentCapability.Administration,
     ],
@@ -972,6 +955,15 @@ export const REST_OPERATION_CAPABILITIES = {
     'ExternalConnectionController.reattachLiveSource': [
         AgentCapability.Administration,
     ],
+    'ExternalConnectionController.getLiveSourceModelHistory': [
+        AgentCapability.Administration,
+    ],
+    'ExternalConnectionController.getLiveSourceRefreshes': [
+        AgentCapability.Administration,
+    ],
+    'ExternalConnectionController.resetLiveSourceModel': [
+        AgentCapability.Administration,
+    ],
     'ExternalConnectionController.refreshExternalConnectionExplores': [
         AgentCapability.Administration,
     ],
@@ -979,6 +971,9 @@ export const REST_OPERATION_CAPABILITIES = {
         AgentCapability.Administration,
     ],
     'ExternalConnectionController.saveExternalConnectionSample': [
+        AgentCapability.Administration,
+    ],
+    'ExternalConnectionController.saveLiveSourceModel': [
         AgentCapability.Administration,
     ],
     'ExternalConnectionController.testExternalConnection': [
@@ -1098,6 +1093,77 @@ export const REST_OPERATION_CAPABILITIES = {
         AgentCapability.Administration,
     ],
     'HomepageRecommendedActionSkipsController.unskip': [
+        AgentCapability.Administration,
+    ],
+    'LiveSourceController.checkLiveSourceExplorePrefix': [
+        AgentCapability.Administration,
+    ],
+    'LiveSourceController.createLiveSource': [AgentCapability.Administration],
+    'LiveSourceController.deleteLiveSource': [
+        AgentCapability.Delete,
+        AgentCapability.Administration,
+    ],
+    'LiveSourceController.getLiveSource': [AgentCapability.ReadDiscover],
+    'LiveSourceController.getLiveSourceAccess': [
+        AgentCapability.Administration,
+    ],
+    'LiveSourceController.getLiveSourceApiUsage': [
+        AgentCapability.ReadDiscover,
+    ],
+    'LiveSourceController.getLiveSourceContentUsage': [
+        AgentCapability.Administration,
+    ],
+    'LiveSourceController.getLiveSourceFields': [
+        AgentCapability.Administration,
+    ],
+    'LiveSourceController.getLiveSourceModelHistory': [
+        AgentCapability.Administration,
+    ],
+    'LiveSourceController.getLiveSourceModels': [
+        AgentCapability.Administration,
+    ],
+    'LiveSourceController.getLiveSourceRateLimitUsage': [
+        AgentCapability.ReadDiscover,
+    ],
+    'LiveSourceController.getLiveSourceRefreshes': [
+        AgentCapability.Administration,
+    ],
+    'LiveSourceController.getLiveSourceSchema': [AgentCapability.ReadDiscover],
+    'LiveSourceController.listLiveSourceReattachCandidates': [
+        AgentCapability.Administration,
+    ],
+    'LiveSourceController.listLiveSources': [AgentCapability.ReadDiscover],
+    'LiveSourceController.purgeLiveSourceCache': [
+        AgentCapability.Administration,
+    ],
+    'LiveSourceController.reattachLiveSource': [AgentCapability.Administration],
+    'LiveSourceController.refreshLiveSourceExplores': [
+        AgentCapability.Administration,
+    ],
+    'LiveSourceController.resetLiveSourceModel': [
+        AgentCapability.Administration,
+    ],
+    'LiveSourceController.rotateLiveSourceSecret': [
+        AgentCapability.Administration,
+    ],
+    'LiveSourceController.saveLiveSourceModel': [
+        AgentCapability.Administration,
+    ],
+    'LiveSourceController.testLiveSource': [AgentCapability.Administration],
+    'LiveSourceController.testLiveSourceConfig': [
+        AgentCapability.Administration,
+    ],
+    'LiveSourceController.updateLiveSource': [AgentCapability.Administration],
+    'LiveSourceController.updateLiveSourceAccess': [
+        AgentCapability.Administration,
+    ],
+    'LiveSourceController.updateLiveSourceCache': [
+        AgentCapability.Administration,
+    ],
+    'LiveSourceController.updateLiveSourceFields': [
+        AgentCapability.Administration,
+    ],
+    'LiveSourceController.updateLiveSourceRateLimits': [
         AgentCapability.Administration,
     ],
     'SemanticStudioController.applyDraft': [AgentCapability.DbtWriteback],
@@ -1425,6 +1491,12 @@ export const REST_OPERATION_CAPABILITIES = {
     'OrganizationHomepageSettingsController.updateSettings': [
         AgentCapability.Administration,
     ],
+    'OrganizationNotificationPreferencesController.getPreferences': [
+        AgentCapability.ReadDiscover,
+    ],
+    'OrganizationNotificationPreferencesController.updatePreference': [
+        AgentCapability.Administration,
+    ],
     'OrganizationRolesController.duplicateRole': [
         AgentCapability.Administration,
     ],
@@ -1552,6 +1624,12 @@ export const REST_OPERATION_CAPABILITIES = {
         AgentCapability.ReadDiscover,
     ],
     'ProjectCoderController.getHomepagesAsCode': [AgentCapability.ReadDiscover],
+    'ProjectCoderController.getLiveSourceModelsAsCode': [
+        AgentCapability.ReadDiscover,
+    ],
+    'ProjectCoderController.getLiveSourcesAsCode': [
+        AgentCapability.ReadDiscover,
+    ],
     'ProjectCoderController.getScheduledDeliveriesAsCode': [
         AgentCapability.ReadDiscover,
     ],
@@ -1664,6 +1742,12 @@ export const REST_OPERATION_CAPABILITIES = {
     ],
     'ProjectCoderController.upsertHomepageAsCode': [
         AgentCapability.ContentWrite,
+    ],
+    'ProjectCoderController.upsertLiveSourceAsCode': [
+        AgentCapability.Administration,
+    ],
+    'ProjectCoderController.upsertLiveSourceModelAsCode': [
+        AgentCapability.Administration,
     ],
     'ProjectCoderController.upsertScheduledDeliveryAsCode': [
         AgentCapability.ContentWrite,
@@ -2143,6 +2227,7 @@ export const REST_OPERATION_CAPABILITIES = {
     ],
     'SqlRunnerController.deleteSqlChart': [AgentCapability.Delete],
     'SqlRunnerController.deleteVirtualView': [AgentCapability.Delete],
+    'SqlRunnerController.getLiveSqlTables': [AgentCapability.RawSql],
     'SqlRunnerController.getLocalResults': [AgentCapability.ReadDiscover],
     'SqlRunnerController.getSavedSqlChart': [AgentCapability.ReadDiscover],
     'SqlRunnerController.getSavedSqlChartBySlug': [
@@ -2242,6 +2327,12 @@ export const REST_OPERATION_CAPABILITIES = {
         AgentCapability.Administration,
     ],
     'UserController.updateWarehouseCredentials': [
+        AgentCapability.Administration,
+    ],
+    'UserNotificationPreferencesController.getPreferences': [
+        AgentCapability.ReadDiscover,
+    ],
+    'UserNotificationPreferencesController.updatePreference': [
         AgentCapability.Administration,
     ],
     'UserService.verifyEmail': [AgentCapability.Administration],

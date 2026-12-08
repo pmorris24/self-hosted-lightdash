@@ -74,5 +74,9 @@
     {
         "column": "organization_brand_logo_files.project_uuid",
         "reason": "Previous releases read organization_brand_logo_files only in single-table queries in OrganizationBrandModel; no existing join can become ambiguous."
+    },
+    {
+        "column": "project_model_documents.external_connection_uuid",
+        "reason": "FK named after the referenced external_connections primary key. Previous releases only join project_model_documents data to change sets, revisions, ai_prompt, users and Studio workspaces, none of which have this column, so no existing query becomes ambiguous during a rolling deploy."
     }
 ]

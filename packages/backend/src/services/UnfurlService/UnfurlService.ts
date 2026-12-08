@@ -99,6 +99,10 @@ import type { DocumentService } from '../DocumentService/DocumentService';
 import { getOrganizationSettingsInstanceDefaults } from '../OrganizationSettingsService/getInstanceDefaults';
 import type { SpacePermissionService } from '../SpaceService/SpacePermissionService';
 import { countPdfPages } from './countPdfPages';
+import {
+    assertHeadlessBrowserEnabled,
+    isHeadlessBrowserEnabled,
+} from './headlessBrowserPrecondition';
 
 const uuid = '[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}';
 const uuidRegex = new RegExp(uuid, 'g');
@@ -360,6 +364,13 @@ const isBrowserQueueFullError = (error: unknown): boolean => {
         message.includes('queue is full')
     );
 };
+
+// The browser answers 401 or 403 when it requires a token the backend did not send.
+const isBrowserRejectedConnectionError = (error: unknown): boolean =>
+    /\b(401 Unauthorized|403 Forbidden)\b/.test(getErrorMessage(error));
+
+const BROWSER_REJECTED_CONNECTION_MESSAGE =
+    'The headless browser refused the connection. Check that HEADLESS_BROWSER_TOKEN matches the token set on the browser.';
 
 type EmbedDashboardExportArgs = {
     projectUuid: UUID;
@@ -2036,6 +2047,7 @@ export class UnfurlService extends BaseService {
                 sqlChartTileUuids,
             )}`,
         );
+        assertHeadlessBrowserEnabled(this.lightdashConfig);
         if (this.lightdashConfig.headlessBrowser?.host === undefined) {
             this.logger.error(
                 `Can't get screenshot if HEADLESS_BROWSER_HOST env variable is not defined`,
@@ -2129,6 +2141,9 @@ export class UnfurlService extends BaseService {
                         browserConnectionEndpoint,
                         {
                             timeout: 1000 * 60 * 30, // 30 minutes
+                            headers:
+                                this.lightdashConfig.headlessBrowser
+                                    .connectHeaders,
                             logger: {
                                 isEnabled() {
                                     return true;
@@ -2527,7 +2542,6 @@ export class UnfurlService extends BaseService {
                                         message: `Frontend error boundary detected: ${
                                             errorMessage || 'Unknown error'
                                         }`,
-                                        originalError: `ErrorBoundary rendered - ${details}`,
                                     };
                                 },
                             },
@@ -2537,8 +2551,6 @@ export class UnfurlService extends BaseService {
                                     logMessage: `Login page detected - authentication failed for screenshot request, url: ${url}`,
                                     message:
                                         'Authentication failed: redirected to login page instead of requested content',
-                                    originalError:
-                                        'PrivateRoute redirected to login page - session may be invalid or expired',
                                 }),
                             },
                         ];
@@ -2563,10 +2575,8 @@ export class UnfurlService extends BaseService {
                             );
                             this.logger.error(errorInfo.logMessage);
                             throw new ScreenshotError(errorInfo.message, {
-                                url,
                                 lightdashPage,
                                 context,
-                                originalError: errorInfo.originalError,
                             });
                         }
 
@@ -3281,18 +3291,19 @@ export class UnfurlService extends BaseService {
                         errorMessage.includes('ENOTFOUND') ||
                         errorMessage.includes('ECONNRESET');
 
+                    const rejectedOrOriginalMessage =
+                        isBrowserRejectedConnectionError(e)
+                            ? BROWSER_REJECTED_CONNECTION_MESSAGE
+                            : errorMessage;
+
                     throw new ScreenshotError(
                         `Screenshot ${errorType}: ${
                             isConnectionError
                                 ? 'There was a connection error while capturing the screenshot. This often indicates a heavy load on the screenshot service and the delivery cannot be completed at this time.'
-                                : errorMessage
+                                : rejectedOrOriginalMessage
                         }`,
-                        {
-                            url,
-                            lightdashPage,
-                            context,
-                            originalError: errorMessage,
-                        },
+                        // The raw error and URL stay in the logs: this data is returned to the caller.
+                        { lightdashPage, context },
                     );
                 } finally {
                     signal?.removeEventListener('abort', abortCapture);
@@ -3343,6 +3354,7 @@ export class UnfurlService extends BaseService {
         authUserUuid: string;
         contextId?: string;
     }): Promise<DeliveryCaptureManifest> {
+        assertHeadlessBrowserEnabled(this.lightdashConfig);
         if (this.lightdashConfig.headlessBrowser?.host === undefined) {
             throw new UnexpectedServerError(
                 `Can't capture app delivery queries if HEADLESS_BROWSER_HOST env variable is not defined`,
@@ -3360,7 +3372,11 @@ export class UnfurlService extends BaseService {
                     this.screenshotTimeoutMs + BROWSERLESS_SESSION_BUFFER_MS,
                     this.lightdashConfig.headlessBrowser.internalLightdashHost,
                 ),
-                { timeout: 1000 * 60 * 30 },
+                {
+                    timeout: 1000 * 60 * 30,
+                    headers:
+                        this.lightdashConfig.headlessBrowser.connectHeaders,
+                },
             );
             page = await browser.newPage({
                 viewport: appViewport,
@@ -3462,6 +3478,7 @@ export class UnfurlService extends BaseService {
         imageId: string;
         contextId?: string;
     }): Promise<{ pdfFile: { source: string; fileName: string } }> {
+        assertHeadlessBrowserEnabled(this.lightdashConfig);
         if (this.lightdashConfig.headlessBrowser?.host === undefined) {
             throw new UnexpectedServerError(
                 `Can't export app PDF if HEADLESS_BROWSER_HOST env variable is not defined`,
@@ -3482,7 +3499,11 @@ export class UnfurlService extends BaseService {
                     this.screenshotTimeoutMs + BROWSERLESS_SESSION_BUFFER_MS,
                     this.lightdashConfig.headlessBrowser.internalLightdashHost,
                 ),
-                { timeout: 1000 * 60 * 30 },
+                {
+                    timeout: 1000 * 60 * 30,
+                    headers:
+                        this.lightdashConfig.headlessBrowser.connectHeaders,
+                },
             );
             page = await browser.newPage({
                 viewport: appViewport,
@@ -3832,6 +3853,7 @@ export class UnfurlService extends BaseService {
     }
 
     private async getUserCookie(userUuid: string): Promise<string> {
+        assertHeadlessBrowserEnabled(this.lightdashConfig);
         this.logger.debug(`Getting cookie for user ${userUuid}`);
         const token =
             await this.headlessBrowserLoginGrantModel.createLoginGrant(
@@ -4003,7 +4025,8 @@ export class UnfurlService extends BaseService {
                     // Skip image generation if link preview images are disabled
                     if (
                         !this.lightdashConfig.slack
-                            ?.linkShareImagePreviewEnabled
+                            ?.linkShareImagePreviewEnabled ||
+                        !isHeadlessBrowserEnabled(this.lightdashConfig)
                     ) {
                         return;
                     }
